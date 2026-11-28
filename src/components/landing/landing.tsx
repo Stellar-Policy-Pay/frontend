@@ -67,6 +67,7 @@ export function Landing() {
               ref={(node) => { ring.objects.current[index] = node; }}
               className={`ring-object ${ring.active === index ? "is-active" : ""}`}
               type="button"
+              disabled={!ring.ready}
               tabIndex={-1}
               aria-label={item.name}
               onClick={() => {
@@ -99,7 +100,7 @@ export function Landing() {
             </div>
             <div className="hero-actions">
               <Link href="/workspace" className="spp-button">Open workspace <ArrowUpRight size={17} aria-hidden="true" /></Link>
-              <button type="button" className="spp-button spp-outline" onClick={() => setDetail(ring.active)}>View stage details</button>
+              <button type="button" className="spp-button spp-outline" disabled={!ring.ready} onClick={() => setDetail(ring.active)}>View stage details</button>
             </div>
           </div>
           <div className="hero-controls" role="group" aria-label="Rotate through payment stages"
@@ -108,14 +109,14 @@ export function Landing() {
               event.preventDefault();
               ring.select(ring.active + (event.key === "ArrowRight" ? 1 : -1));
             }}>
-            {stages.map((item, index) => <button key={item.name} type="button" className={index === ring.active ? "is-current" : ""} aria-label={`Go to ${item.name}`} aria-current={index === ring.active ? "step" : undefined} onClick={() => ring.select(index)}><span /></button>)}
+            {stages.map((item, index) => <button key={item.name} type="button" disabled={!ring.ready} className={index === ring.active ? "is-current" : ""} aria-label={`Go to ${item.name}`} aria-current={index === ring.active ? "step" : undefined} onClick={() => ring.select(index)}><span /></button>)}
           </div>
           <div className="hero-bottom">
             <span className="spp-network"><i /> Stellar Testnet</span>
             <span className={`ring-hint ${ring.interacted ? "used" : ""}`}>Scroll or drag to turn the ring <ArrowDown size={14} aria-hidden="true" /></span>
             <div className="ring-buttons">
-              <button type="button" aria-label="Previous stage" disabled={!ring.active} onClick={() => ring.select(ring.active - 1)}><ArrowLeft size={17} aria-hidden="true" /></button>
-              <button type="button" aria-label="Next stage" disabled={ring.active === stages.length - 1} onClick={() => ring.select(ring.active + 1)}><ArrowRight size={17} aria-hidden="true" /></button>
+              <button type="button" aria-label="Previous stage" disabled={!ring.ready || !ring.active} onClick={() => ring.select(ring.active - 1)}><ArrowLeft size={17} aria-hidden="true" /></button>
+              <button type="button" aria-label="Next stage" disabled={!ring.ready || ring.active === stages.length - 1} onClick={() => ring.select(ring.active + 1)}><ArrowRight size={17} aria-hidden="true" /></button>
             </div>
           </div>
         </div>

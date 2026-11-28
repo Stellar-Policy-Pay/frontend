@@ -19,6 +19,7 @@ export function useRing() {
   const drag = useRef<{ x: number; lastX: number; time: number; start: number; velocity: number; moved: boolean } | null>(null);
   const blockClick = useRef(false);
   const [active, setActive] = useState(0);
+  const [ready, setReady] = useState(false);
   const [interacted, setInteracted] = useState(false);
 
   useEffect(() => {
@@ -160,6 +161,7 @@ export function useRing() {
     observer.observe(stageNode);
     window.addEventListener("scroll", onScroll, { passive: true });
     stageNode.addEventListener("wheel", onWheel, { passive: false });
+    setReady(true);
     return () => {
       observer.disconnect();
       window.removeEventListener("scroll", onScroll);
@@ -200,7 +202,7 @@ export function useRing() {
   }
 
   return {
-    section, stage, disc, ticks, brand, objects, active, interacted, blockClick,
+    section, stage, disc, ticks, brand, objects, active, ready, interacted, blockClick,
     select: (index: number) => slider.current(index),
     pointer: { onPointerDown: pointerDown, onPointerMove: pointerMove, onPointerUp: pointerUp, onPointerCancel: pointerUp },
   };
