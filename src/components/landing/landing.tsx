@@ -16,7 +16,7 @@ function StagePlate({ index, className = "" }: { index: number; className?: stri
   </span>;
 }
 
-const receipt = "https://stellar.expert/explorer/testnet/tx/e6563360cd25e0c530eadaa5cd680a744ffd478859bac5116a8190d848ee1c8a";
+const receipt = "https://stellar.expert/explorer/testnet/tx/4656e117e325f5cf1c5bcc7669af477182f8707533ed225b8916b42eac254013";
 
 export function Landing() {
   const ring = useRing();
