@@ -1,0 +1,164 @@
+import { Copy, X } from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { messageFrom, ownerApi, type Policy, type PolicyInput, type VaultAction, type VaultDetail } from "../lib/api";
+import { amountUnits, formatAmount, localDateTime, makePolicy, positiveAmount } from "../lib/values";
+import type { DialogKind } from "./vault-view";
+
+export type OperationInput = VaultAction | (PolicyInput & { name: string });
+
+const actionLabels = {
+  create: "Create agent vault",
+  fund: "Fund vault",
+  withdraw: "Withdraw USDC",
+  configure: "Edit spending policy",
+  pause: "Pause spending",
+  revoke: "Revoke spending",
+  credentials: "Vault API key",
+};
+
+function Modal({ title, busy, onClose, children }: { title: string; busy: boolean; onClose: () => void; children: ReactNode }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const element = dialog.current;
+    const trigger = document.activeElement;
+    element?.showModal();
+    return () => {
+      if (element?.open) element.close();
+      if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus({ preventScroll: true });
+    };
+  }, []);
+  return <dialog ref={dialog} className="action-dialog" aria-labelledby="action-title" onCancel={(event) => {
+    event.preventDefault();
+    if (!busy) onClose();
+  }}>
+    <header className="dialog-heading"><h2 id="action-title">{title}</h2>
+      <button type="button" className="icon-button" aria-label="Close dialog" disabled={busy} onClick={onClose}><X size={21} aria-hidden="true" /></button>
+    </header>
+    {children}
+  </dialog>;
+}
+
+const caps = [
+  { name: "perPayment", label: "Per-payment limit", initial: "5" },
+  { name: "weekly", label: "Weekly limit", initial: "25" },
+  { name: "lifetime", label: "Lifetime limit", initial: "100" },
+] as const;
+
+function PolicyFields({ policy, create }: { policy?: Policy; create: boolean }) {
+  const expires = new Date(policy?.validUntil ?? Date.now() + 30 * 86_400_000);
+  return <>
+    {create ? <label>Agent name<input name="name" maxLength={80} placeholder="e.g. Weather researcher" required /></label> : null}
+    <label>Spending mandate<textarea name="mandate" defaultValue={policy?.mandate} rows={3} required minLength={8} maxLength={4000} placeholder="e.g. Pay for weather APIs for the daily forecast report." /></label>
+    <div className="limit-fields">
+      {caps.map(({ name, label, initial }) => <label key={name}>{label} <span className="muted">(USDC)</span><input name={name} inputMode="decimal" maxLength={40} defaultValue={policy?.[name] ?? initial} required /></label>)}
+    </div>
+    <label>Policy expiry <span className="muted">(local time)</span><input name="validUntil" type="datetime-local" step="1" defaultValue={localDateTime(expires)} required /></label>
+    <label>Allowed recipients<textarea name="recipients" defaultValue={policy?.recipients.join("\n")} rows={2} required placeholder="One Stellar G… or C… address per line" maxLength={3700} aria-describedby="recipient-help" /></label>
+    <p id="recipient-help" className="field-hint">Between 1 and 64 addresses. Only these recipients can be paid.</p>
+  </>;
+}
+
+function inputFor(kind: Exclude<DialogKind, "credentials">, data: FormData, detail?: VaultDetail): OperationInput {
+  const value = (key: string) => String(data.get(key) ?? "");
+  if (kind === "create" || kind === "configure") {
+    const policy = makePolicy({ mandate: value("mandate"), perPayment: value("perPayment"), weekly: value("weekly"), lifetime: value("lifetime"), validUntil: value("validUntil"), recipients: value("recipients") });
+    if (kind === "configure") return { type: "configure", ...policy };
+    const name = value("name").trim();
+    if (!name) throw new Error("Enter an agent name.");
+    return { name, ...policy };
+  }
+  if (kind === "fund" || kind === "withdraw") {
+    const amount = positiveAmount(value("amount"));
+    if (kind === "withdraw" && detail && amountUnits(amount)! > amountUnits(detail.balance)!) {
+      throw new Error("Enter an amount within the current vault balance.");
+    }
+    return { type: kind, amount };
+  }
+  return { type: kind };
+}
+
+function OperationFields({ kind, detail, resuming }: { kind: Exclude<DialogKind, "credentials">; detail?: VaultDetail; resuming: boolean }) {
+  if (kind === "create" || kind === "configure") return <>
+    {resuming ? <p className="dialog-copy">Signing this policy reopens the vault for the agent to request payments.</p> : null}
+    <PolicyFields policy={kind === "configure" ? detail?.policy : undefined} create={kind === "create"} />
+  </>;
+  if (kind === "fund" || kind === "withdraw") return <>
+    <p className="dialog-copy">{kind === "fund" ? "Transfer test USDC from your signed-in wallet to this vault." : `Return USDC to your signed-in wallet. Vault balance is ${formatAmount(detail?.balance ?? "0")} USDC.`}</p>
+    <label>Amount (USDC)<input name="amount" inputMode="decimal" maxLength={40} placeholder="0.00" required /></label>
+  </>;
+  const revoking = kind === "revoke";
+  return <>
+    <p className="dialog-copy">{revoking ? "Revoking stops agent spending and invalidates the current policy. You can still withdraw the remaining balance." : "Pausing blocks agent payments. You can resume by signing a new policy."}</p>
+    {revoking ? <label className="check-field"><input type="checkbox" required />Revoke agent spending for this vault</label> : null}
+  </>;
+}
+
+export function OperationDialog({ kind, detail, busy, onSubmit, onClose }: {
+  kind: Exclude<DialogKind, "credentials">; detail?: VaultDetail; busy: string; onSubmit: (input: OperationInput) => Promise<void>; onClose: () => void;
+}) {
+  const [error, setError] = useState("");
+  const status = detail?.agent.status;
+  const reopening = kind === "configure" && (status === "paused" || status === "revoked");
+  const title = reopening ? (status === "revoked" ? "Reactivate with policy" : "Resume with policy") : actionLabels[kind];
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy) return;
+    setError("");
+    try {
+      await onSubmit(inputFor(kind, new FormData(event.currentTarget), detail));
+    } catch (failure) {
+      setError(messageFrom(failure));
+    }
+  }
+  return <Modal title={title} busy={Boolean(busy)} onClose={onClose}>
+    <form onSubmit={submit}>
+      <fieldset className="dialog-fields" disabled={Boolean(busy)}><OperationFields kind={kind} detail={detail} resuming={reopening} /></fieldset>
+      {error ? <p className="form-error" role="alert">{error}</p> : null}
+      <footer className="dialog-footer"><button type="button" className="button secondary" disabled={Boolean(busy)} onClick={onClose}>Cancel</button>
+        <button type="submit" className={`button ${kind === "revoke" ? "danger-button" : "primary"}`} disabled={Boolean(busy)}>{busy || "Sign transaction"}</button>
+      </footer>
+    </form>
+  </Modal>;
+}
+
+export function CredentialsDialog({ vaultId, onClose }: { vaultId: string; onClose: () => void }) {
+  const [key, setKey] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const secret = useRef<HTMLInputElement>(null);
+  async function issue() {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const credentials = await ownerApi.credentials(vaultId);
+      setKey(credentials.apiKey);
+    } catch (failure) {
+      setError(messageFrom(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(key);
+      setCopied(true);
+    } catch {
+      secret.current?.focus();
+      secret.current?.select();
+      setError("The key is selected. Use your clipboard shortcut to copy it.");
+    }
+  }
+  return <Modal title={actionLabels.credentials} busy={busy} onClose={onClose}>
+    <div className="dialog-fields">
+      <p className="dialog-copy">{key ? "Copy this key now. It is shown only once." : "Issue a key for this vault. If a key already exists, it stops working immediately."}</p>
+      {key ? <label>API key<input ref={secret} name="api-key" value={key} readOnly /></label> : null}
+      {error ? <p className="form-error" role="alert">{error}</p> : null}
+    </div>
+    <footer className="dialog-footer"><button type="button" className="button secondary" disabled={busy} onClick={onClose}>{key ? "Done" : "Cancel"}</button>
+      {key ? <button type="button" className="button primary" onClick={copy}><Copy size={16} aria-hidden="true" />{copied ? "Copied" : "Copy key"}</button>
+        : <button type="button" className="button primary" disabled={busy} onClick={issue}>{busy ? "Issuing key…" : "Issue new key"}</button>}
+    </footer>
+  </Modal>;
+}

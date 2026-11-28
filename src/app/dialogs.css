@@ -1,0 +1,26 @@
+.action-dialog { width: min(570px, calc(100vw - 28px)); max-height: calc(100dvh - 28px); margin: auto; padding: 0; overflow: auto; background: var(--paper); color: var(--ink); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 10px 52px #17312b25; }
+.action-dialog::backdrop { background: #142c25a0; }
+.dialog-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; border-bottom: 1px solid var(--line); padding: 13px 18px; }
+.dialog-heading h2 { font-size: 24px; line-height: 1.13; }
+.dialog-fields { display: grid; gap: 12px; padding: 17px 19px 14px; margin: 0; border: 0; min-width: 0; }
+.dialog-fields label { display: block; min-width: 0; font-size: 13px; font-weight: 650; }
+.dialog-fields input:not([type="checkbox"]), .dialog-fields textarea { display: block; width: 100%; min-height: 44px; max-width: 100%; margin-top: 4px; padding: 8px 9px; border: 1px solid #b2c0b6; border-radius: 6px; color: var(--ink); background: #fff; font: inherit; font-weight: 450; }
+.dialog-fields textarea { resize: vertical; }
+.dialog-fields textarea:focus-visible, .dialog-fields input:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.dialog-fields input[readonly] { font-family: ui-monospace, monospace; }
+.dialog-fields input[type="checkbox"] { accent-color: var(--moss); width: 18px; height: 18px; margin: 0; }
+.dialog-fields .check-field { display: flex; align-items: center; min-height: 44px; gap: 9px; }
+.dialog-copy { color: var(--muted); }
+.field-hint { color: var(--muted); font-size: 12px; margin-top: -7px; }
+.limit-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.limit-fields .muted { font-weight: 450; }
+.dialog-footer { display: flex; justify-content: end; gap: 9px; padding: 12px 19px; background: var(--paper); border-top: 1px solid var(--line); position: sticky; bottom: 0; }
+.form-error { background: #fff0ed; color: #842e28; padding: 8px 11px; border-radius: 5px; margin: 0 19px 12px; overflow-wrap: anywhere; }
+.dialog-fields .form-error { margin: 0; }
+.button.danger-button { background: #a2372e; color: #fff; }
+.button.danger-button:not(:disabled):hover { background: #812c24; }
+
+@media (max-width: 430px) {
+  .limit-fields { grid-template-columns: 1fr; }
+  .dialog-fields input, .dialog-fields textarea { font-size: 16px; }
+}
