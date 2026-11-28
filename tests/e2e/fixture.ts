@@ -103,7 +103,7 @@ export async function startFixture(page: Page, options: { mainnet?: boolean; emp
     }
     return error(404, "Not found.");
   });
-  await page.goto("/");
+  await page.goto("/workspace");
   return { records };
 }
 

@@ -1,4 +1,6 @@
 import { ArrowDownToLine, ArrowLeftRight, ArrowUpRight, Box, ChevronRight, CircleHelp, Layers3, LogOut, Plus, ShieldCheck, Wallet } from "lucide-react";
+import Image from "next/image";
+import Link from "next/link";
 import type { ReactNode } from "react";
 import type { NetworkConfig, VaultSummary, VaultStatus } from "../lib/api";
 import { shorten } from "../lib/values";
@@ -30,10 +32,10 @@ export function WorkspaceShell({ address, logout, logoutBusy, list, selected, ca
     <div className="shell">
       <a href="#main" className="skip-link">Skip to workspace</a>
       <aside className="sidebar" aria-label="Agent workspace">
-        <a className="brand" href="#main" aria-label="AgentPay workspace">
-          <span className="brand-mark" aria-hidden="true"><span /></span>
-          <span>AgentPay<small>Stellar workspace</small></span>
-        </a>
+        <Link className="brand" href="/" aria-label="Stellar Policy Pay home">
+          <Image className="brand-mark" src="/aperture.svg" width={36} height={36} alt="" />
+          <span>Stellar Policy Pay<small>Vault workspace</small></span>
+        </Link>
         <nav className="vault-nav" aria-label="Agent vaults">
           <div className="vault-nav-heading"><Layers3 size={16} aria-hidden="true" /><h2>Agent vaults</h2>{list ? <span>{list.length}</span> : null}</div>
           {list?.length ? <ul>{list.map((vault) => <li key={vault.vaultId}>

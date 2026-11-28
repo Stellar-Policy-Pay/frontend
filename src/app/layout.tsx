@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "AgentPay · Stellar Vaults",
-  description: "Manage agent USDC vaults, spending policies, and payment evidence on Stellar Testnet.",
-  icons: { icon: "/icon.png" },
+  title: "Stellar Policy Pay · Spending controls for AI agents",
+  description: "Fund independent agent vaults on Stellar, approve spending with GenLayer, and verify each USDC settlement.",
+  icons: { icon: "/aperture.svg" },
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

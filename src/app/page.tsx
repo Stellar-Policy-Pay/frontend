@@ -1,5 +1,6 @@
-import { OperatorWorkspace } from "../components/operator-workspace";
+import { Landing } from "../components/landing/landing";
+import "./landing.css";
 
 export default function Home() {
-  return <OperatorWorkspace />;
+  return <Landing />;
 }
