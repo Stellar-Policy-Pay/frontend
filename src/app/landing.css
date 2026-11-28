@@ -27,7 +27,7 @@
   background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 160 160' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.95' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Cpath filter='url(%23n)' d='M0 0h160v160H0z' fill='%23fff'/%3E%3C/svg%3E");
   background-size: 160px 160px;
 }
-body:has(.spp-landing) { scrollbar-width: none; }
+html:has(.spp-landing) { scrollbar-width: none; scroll-behavior: smooth; }
 body:has(.stage-drawer[open]) { overflow: hidden; }
 .spp-landing a:focus-visible, .spp-landing button:focus-visible { outline-color: var(--blue2); }
 .spp-skip { position: fixed; left: 10px; top: 10px; z-index: 22; padding: 12px; background: var(--ink); color: var(--bg); transform: translateY(-200%); }
@@ -47,8 +47,8 @@ body:has(.stage-drawer[open]) { overflow: hidden; }
 .spp-button.spp-outline:hover { border-color: var(--blue2); }
 .spp-label { color: var(--blue2); font: 600 14px/1.2 var(--label); text-transform: uppercase; letter-spacing: .2em; }
 
-.hero-track { height: 500svh; }
-.hero-stage { isolation: isolate; position: sticky; top: 0; height: 100svh; min-height: 590px; overflow: hidden; }
+.hero-track { --stage-height: max(590px, 100svh); height: calc(var(--stage-height) * 5); }
+.hero-stage { isolation: isolate; position: sticky; top: 0; height: var(--stage-height); overflow: hidden; }
 .hero-starfield, .lens-disc, .lens-ticks, .hero-shade, .ring-objects { position: absolute; inset: 0; width: 100%; height: 100%; }
 .hero-starfield { background: radial-gradient(ellipse at 74% 48%, #182346 0, #131727 33%, #0b0c0e 67%); }
 .hero-shade { pointer-events: none; background: linear-gradient(90deg, rgb(11 12 14 / .98), rgb(11 12 14 / .89) 24%, rgb(11 12 14 / .37) 43%, transparent 64%); z-index: 3; }
@@ -85,7 +85,7 @@ body:has(.stage-drawer[open]) { overflow: hidden; }
 .ring-buttons button:hover:not(:disabled), .stage-close:hover { border-color: var(--blue2); }
 .ring-buttons button:disabled { opacity: .37; }
 
-.ring-objects { z-index: 2; cursor: grab; }
+.ring-objects { z-index: 2; cursor: grab; touch-action: pan-y; }
 .ring-objects:active { cursor: grabbing; }
 .ring-object { --accessory-progress: 0; --motion-blur: 0px; visibility: hidden; position: absolute; inset: 0 auto auto 0; width: clamp(140px, 24vw, 330px); aspect-ratio: 1.23; border: 0; background: transparent; padding: 0; color: inherit; display: grid; place-items: center; user-select: none; }
 .stage-plate { --plate-light: 220 100% 65%; position: relative; display: grid; place-items: center; isolation: isolate; width: 85%; aspect-ratio: 1.23; border-radius: 26%; border: 1px solid #6f7892; overflow: hidden; background: linear-gradient(145deg, #2c3244 0%, #151923 9%, #1d2331 49%, #050609 93%); box-shadow: inset 0 0 0 2px #292f40, inset 0 2px 1px #a0acc768, inset 0 -8px 14px #010203, 0 22px 28px #000b; }
@@ -200,6 +200,7 @@ body:has(.stage-drawer[open]) { overflow: hidden; }
   .spp-landing h1 { font-size: min(7.1vw, 78px); }
 }
 @media (prefers-reduced-motion: reduce) {
+  html:has(.spp-landing) { scroll-behavior: auto; }
   .hero-track { height: auto; }
   .hero-stage { position: relative; }
   .spp-landing *, .spp-landing *::before, .spp-landing *::after { animation: none !important; transition-duration: 0s !important; scroll-behavior: auto !important; }

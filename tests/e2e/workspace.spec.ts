@@ -100,7 +100,7 @@ test("recovers from an incompatible wallet network and fits a phone viewport", a
   await page.setViewportSize({ width: 375, height: 812 });
   const { records } = await startFixture(page, { mainnet: true });
   await page.getByRole("button", { name: "Connect wallet" }).click();
-  await expect(page.getByRole("alert")).toContainText("Switch your wallet to Stellar Testnet");
+  await expect(page.getByRole("main").getByRole("alert")).toContainText("Switch your wallet to Stellar Testnet");
   await expect(page.getByRole("button", { name: "Connect wallet" })).toBeEnabled();
   expect(records).toHaveLength(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);

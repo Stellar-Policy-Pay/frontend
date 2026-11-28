@@ -11,7 +11,7 @@ test("explores a payment stage and opens the wallet workspace", async ({ page })
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.getByRole("link", { name: "Open workspace" }).first().click();
   await expect(page).toHaveURL(/\/workspace$/);
-  await expect(page.getByRole("heading", { name: "Agent vaults" })).toBeVisible();
+  await expect(page.getByRole("main").getByRole("heading", { name: "Agent vaults" })).toBeVisible();
 });
 
 test("keeps navigation and the ring controls usable on a small screen", async ({ page }) => {

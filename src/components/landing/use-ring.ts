@@ -42,9 +42,9 @@ export function useRing() {
     let delta = 0;
     let tween: { from: number; to: number; start: number } | undefined;
 
-    function render(pos: number, velocity = 0) {
+    function render(pos: number, velocity = 0, force = false) {
       const rotation = -pos * geometry.step;
-      painter(rotation);
+      if (force || rendered !== pos) painter(rotation);
       brand.current?.style.setProperty("--blade-angle", `${rotation * 3}rad`);
       objects.current.forEach((node, i) => {
         if (!node) return;
@@ -74,15 +74,14 @@ export function useRing() {
       previousTime = time;
       if (tween) {
         const t = Math.min(1, (time - tween.start) / 760);
-        window.scrollTo(0, startY + (tween.from + (tween.to - tween.from) * ease(t)) * segment);
+        window.scrollTo({ top: startY + (tween.from + (tween.to - tween.from) * ease(t)) * segment, behavior: "instant" });
         if (t === 1) tween = undefined;
       }
       const previous = current;
       current = media.matches ? target.current : current + (target.current - current) * (1 - Math.exp(-dt * 13));
       if (Math.abs(target.current - current) < 0.001) current = target.current;
-      if (rendered !== current) render(current, (current - previous) / dt);
+      if (rendered !== current) render(current, current === target.current ? 0 : (current - previous) / dt);
       if (tween || current !== target.current) frame = requestAnimationFrame(animate);
-      else if (current === rendered) render(current);
     }
 
     function requestPaint() {
@@ -98,7 +97,7 @@ export function useRing() {
       stageNode.style.setProperty("--index-y", `${geometry.cy - geometry.radius}px`);
       drawDisc(discNode, geometry);
       painter = createRingPainter(tickNode, geometry);
-      render(current);
+      render(current, 0, true);
     }
 
     function setPosition(pos: number, snap = true) {
@@ -117,7 +116,7 @@ export function useRing() {
       } else {
         tween = undefined;
         target.current = next;
-        window.scrollTo(0, startY + next * segment);
+        window.scrollTo({ top: startY + next * segment, behavior: "instant" });
       }
       requestPaint();
     }
@@ -127,8 +126,11 @@ export function useRing() {
     function onScroll() {
       if (media.matches) return;
       const offset = window.scrollY - startY;
-      target.current = limit(offset / segment);
-      requestPaint();
+      const position = limit(offset / segment);
+      if (position !== target.current) {
+        target.current = position;
+        requestPaint();
+      }
       clearTimeout(snapTimer);
       if (drag.current || tween || offset <= 0 || offset >= (stages.length - 1) * segment) return;
       snapTimer = window.setTimeout(() => {
@@ -153,7 +155,7 @@ export function useRing() {
 
     resize();
     onScroll();
-    void document.fonts.ready.then(() => { if (stageNode.isConnected) render(current); });
+    void document.fonts.ready.then(() => { if (stageNode.isConnected) render(current, 0, true); });
     const observer = new ResizeObserver(resize);
     observer.observe(stageNode);
     window.addEventListener("scroll", onScroll, { passive: true });
@@ -168,14 +170,14 @@ export function useRing() {
   }, []);
 
   function pointerDown(event: PointerEvent<HTMLDivElement>) {
-    if (event.button !== 0 || event.pointerType === "touch") return;
+    if (event.button !== 0 || !event.isPrimary) return;
     blockClick.current = false;
     drag.current = { x: event.clientX, lastX: event.clientX, time: event.timeStamp, start: target.current, velocity: 0, moved: false };
   }
 
   function pointerMove(event: PointerEvent<HTMLDivElement>) {
     const value = drag.current;
-    if (!value || (event.buttons & 1) === 0) return;
+    if (!value || ((event.buttons & 1) === 0 && event.pointerType !== "touch")) return;
     const dx = event.clientX - value.x;
     if (!value.moved && Math.abs(dx) < 7) return;
     if (!value.moved) event.currentTarget.setPointerCapture(event.pointerId);

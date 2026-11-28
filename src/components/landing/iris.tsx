@@ -14,22 +14,32 @@ export function Iris() {
     if (!node || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     let visible = false;
     let frame = 0;
+    let irisTop = 0;
+    let irisHeight = 0;
+    const measure = () => {
+      const bounds = node.getBoundingClientRect();
+      irisTop = bounds.top + window.scrollY;
+      irisHeight = bounds.height;
+    };
     const paint = () => {
       frame = 0;
-      const bounds = node.getBoundingClientRect();
-      const progress = Math.min(1, Math.max(0, (window.innerHeight * 0.94 - bounds.top) / (bounds.height + window.innerHeight * 0.3)));
+      const progress = Math.min(1, Math.max(0, (window.innerHeight * 0.94 + window.scrollY - irisTop) / (irisHeight + window.innerHeight * 0.3)));
       node.style.setProperty("--iris-travel", `${12 + progress * 47}px`);
       node.style.setProperty("--iris-twist", `${(1 - progress) * -19}deg`);
     };
     const request = () => { if (visible && !frame) frame = requestAnimationFrame(paint); };
     const observer = new IntersectionObserver(([entry]) => {
       visible = Boolean(entry?.isIntersecting);
+      if (visible) measure();
       request();
     });
+    const resize = new ResizeObserver(() => { measure(); request(); });
     observer.observe(node);
+    resize.observe(node);
     window.addEventListener("scroll", request, { passive: true });
     return () => {
       observer.disconnect();
+      resize.disconnect();
       window.removeEventListener("scroll", request);
       cancelAnimationFrame(frame);
     };
