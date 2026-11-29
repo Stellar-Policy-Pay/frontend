@@ -1,0 +1,56 @@
+# Stellar Policy Pay
+
+> Stellar Policy Pay gives agents a vault-scoped API key to request and track Circle Testnet USDC payments. The owner configures the spending policy in the wallet workspace. GenLayer reviews purchase intent and Soroban enforces the vault’s spending limits.
+
+## Start here
+
+- [Human guide and Bash walkthrough](https://stellar-policy-pay.vercel.app/docs)
+- [Vault setup and API key issuance](https://stellar-policy-pay.vercel.app/docs#quickstart)
+- [OpenAPI 3.1 JSON](https://stellar-policy-pay.vercel.app/openapi.json)
+- [Standalone Node 22 example](https://stellar-policy-pay.vercel.app/examples/pay-and-wait.mjs)
+- [MCP setup](https://stellar-policy-pay.vercel.app/docs#mcp)
+- [Verified Testnet payout](https://stellar-policy-pay.vercel.app/docs#verification)
+
+## Owner prerequisites
+
+1. Connect a Stellar Testnet wallet in the workspace. Hold test XLM and Circle Testnet USDC.
+2. Create a vault with a written mandate, allowed recipients, spending caps, and a future expiry. Sign the vault creation and USDC deposit. A G-account recipient needs a Circle Testnet USDC trustline.
+3. Under Agent access, select Issue or rotate key, then Issue new key and Copy key. Give the agent the key through private secret configuration along with the intended recipient and mandate. Rotation invalidates the old key.
+
+## Make a request
+
+- Base URL https://stellar-policy-pay.vercel.app
+- GET /api/config shows the network and asset without a key.
+- All /api/v1/payments calls require Authorization: Bearer <vault key>.
+- POST /api/v1/payments with Content-Type: application/json and the following fields. Replace the recipient and purchase reference before saving payment.json. Amount is a positive decimal string with up to seven fractional digits.
+
+```json
+{
+  "recipient": "REPLACE_WITH_ALLOWLISTED_G_OR_C_ADDRESS",
+  "amount": "0.01",
+  "service": "Public company filings data",
+  "purpose": "Retrieve public company facts for the research project",
+  "evidence": "Public source: https://www.sec.gov/search-filings/edgar-application-programming-interfaces",
+  "idempotencyKey": "REPLACE_WITH_STABLE_PURCHASE_REFERENCE"
+}
+```
+
+Use the owner’s actual purchase context. Evidence is optional and is shared with GenLayer when supplied. Partial context can result in needs_information. Save the exact JSON and key before sending.
+
+## Get a result
+
+1. POST returns HTTP 202 and the current record in data. Persist data.id, which uses lowercase 0x followed by 64 hex digits.
+2. Poll GET /api/v1/payments/{id} with the same vault key. Wait a few seconds between checks and follow Retry-After on HTTP 429. Continue polling queued, evaluating, awaiting_finality, approved, and executing.
+3. Treat settled with transactionHash as the verified payout. Use that hash to check the successful Circle USDC transfer in Stellar Horizon. The fields vaultId, recipient, and amount identify the expected transfer.
+4. For needs_information, get the owner’s explanation and send revised evidence as a new request with a fresh key. For rejected or expired, review the policy with the owner. For failed or verification_failed, reconcile any returned Stellar hash with the owner before considering a replacement.
+5. If a response is lost before you store the ID, resend the exact same saved request and idempotencyKey. A new key identifies a separate purchase. If you already have the ID, resume via GET. The GET list endpoint returns the vault’s retained payments, newest first.
+
+The API returns success/data or success/error. HTTP 409 IDEMPOTENCY_CONFLICT means the saved key belongs to different request inputs. HTTP 401 means the vault key is missing or invalid. HTTP 404 can mean the ID is unavailable in this vault. A GenLayer rejection appears in the successful HTTP response as a payment status.
+
+## MCP tool names
+
+- agentpay_request_payment accepts the same JSON fields as POST.
+- agentpay_payment_status accepts { "id": "<payment ID>" }.
+- agentpay_payment_history accepts { "limit": 20 }.
+
+The stdio server uses AGENTPAY_BASE_URL and AGENTPAY_API_KEY. Read structuredContent.data for successful tool calls and structuredContent.error on a tool error.

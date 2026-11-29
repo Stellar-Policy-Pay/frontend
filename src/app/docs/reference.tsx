@@ -12,7 +12,7 @@ curl -fsS "https://horizon-testnet.stellar.org/transactions/$tx/operations" \
 const releaseNotes = [
   ["contracts", "391bc14", "The preceding contract commit added a regression test that verifies a paid request remains blocked after its marker’s TTL expires."],
   ["backend", "bfe789e", "The preceding backend commit published the hosted payment proof. The hosted worker release added Vercel Queues, stored reconciliation, and a daily recovery trigger."],
-  ["frontend", "5824b0b", "The preceding frontend commit made the dial wait for initialization before accepting input."],
+  ["frontend", "f260c62", "The previous frontend release added the developer guide and navigation from the landing page and workspace."],
 ];
 
 export function ContractReference() {
@@ -65,7 +65,7 @@ export function SelfHosting() {
 export function ReleaseChanges() {
   return <section className="guide-section" id="changes" aria-labelledby="changes-title">
     <h2 id="changes-title">Changes since the previous commits</h2>
-    <p>This documentation release adds the public developer guide, the integration and architecture sections in the READMEs, and the independently verifiable payout reference in the contracts repository.</p>
+    <p>This update adds a complete wallet-to-receipt walkthrough, payment response examples, a published API schema, a plain-text agent guide, and a runnable payment client.</p>
     <ul className="guide-list">
       {releaseNotes.map(([repo, commit, note]) => <li key={repo}><strong>{repo}.</strong> {note} <a href={organization + "/" + repo + "/commit/" + commit}>Commit {commit}</a> · <a href={organization + "/" + repo + "/compare/" + commit + "...main"}>Changes since {commit}</a></li>)}
     </ul>

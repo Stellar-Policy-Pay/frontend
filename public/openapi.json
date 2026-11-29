@@ -1,0 +1,510 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Stellar Policy Pay Agent API",
+    "version": "0.1.0",
+    "description": "Request policy-governed Circle USDC payments from a Stellar Testnet vault. A wallet owner creates and funds the vault and issues a vault-scoped agent key in the workspace. Send the key in the Authorization header and keep one idempotency key per intended purchase."
+  },
+  "servers": [
+    { "url": "https://stellar-policy-pay.vercel.app", "description": "Hosted Stellar Testnet application" }
+  ],
+  "externalDocs": {
+    "description": "Vault setup, agent walkthrough, MCP configuration, and receipt verification",
+    "url": "https://stellar-policy-pay.vercel.app/docs"
+  },
+  "security": [
+    { "AgentKey": [] }
+  ],
+  "tags": [
+    { "name": "Public configuration" },
+    { "name": "Agent payments" }
+  ],
+  "paths": {
+    "/api/config": {
+      "get": {
+        "operationId": "getPaymentConfig",
+        "tags": ["Public configuration"],
+        "summary": "Get the payment network and configured USDC asset",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Public Stellar Testnet configuration.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ConfigResponse" }
+              }
+            }
+          },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "503": { "$ref": "#/components/responses/Unavailable" }
+        }
+      }
+    },
+    "/api/v1/payments": {
+      "post": {
+        "operationId": "requestPayment",
+        "tags": ["Agent payments"],
+        "summary": "Submit a payment for review",
+        "description": "Use an allowed recipient and save the exact body before submitting. An HTTP 202 response includes the request ID and its current status. Poll the request ID to read the outcome. After a lost response, resubmit the saved body with the same idempotency key. An identical retained request returns its existing ID and current status.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/PaymentRequest" },
+              "examples": {
+                "publicCompanyData": {
+                  "summary": "Illustrative request based on the verified Testnet purchase",
+                  "description": "Choose an allowlisted recipient and a unique purchase key for your own vault.",
+                  "value": {
+                    "recipient": "GBEDYAIRWCFSCTQZGFXS56BJEKJRJPUP6P3BYC3PJ7WUQ2RKVJM4AOH7",
+                    "amount": "0.01",
+                    "service": "SEC EDGAR public company data API",
+                    "purpose": "Retrieve public company facts from SEC EDGAR for the authorized company research project.",
+                    "evidence": "Requested dataset: https://data.sec.gov/api/xbrl/companyfacts/CIK0000320193.json",
+                    "idempotencyKey": "company-facts-order-001"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "The API saved the request or returned an existing payment for the same key and request. Poll by data.id for the outcome.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/PaymentResponse" },
+                "examples": {
+                  "queued": { "$ref": "#/components/examples/QueuedPayment" }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid JSON, invalid request fields, an amount outside the allowed range, or review context over 12,000 UTF-8 bytes.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ApiError" },
+                "example": { "success": false, "error": { "code": "INVALID_AMOUNT", "message": "Enter a positive USDC amount within the Stellar limit." } }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "409": {
+            "description": "The saved key identifies a different request, or vault state, policy, recipient, available balance, or budget prevented admission.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ApiError" },
+                "examples": {
+                  "keyConflict": {
+                    "value": { "success": false, "error": { "code": "IDEMPOTENCY_CONFLICT", "message": "This idempotency key already identifies a different payment request." } }
+                  },
+                  "recipientDenied": {
+                    "value": { "success": false, "error": { "code": "RECIPIENT_DENIED", "message": "The recipient is outside the mandate allowlist." } }
+                  },
+                  "insufficientFunds": {
+                    "value": { "success": false, "error": { "code": "INSUFFICIENT_FUNDS", "message": "The available vault USDC balance is too low." } }
+                  }
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request body exceeds 144,000 bytes.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ApiError" },
+                "example": { "success": false, "error": { "code": "BODY_TOO_LARGE", "message": "The request body is too large." } }
+              }
+            }
+          },
+          "415": {
+            "description": "Send a request body with Content-Type application/json.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ApiError" },
+                "example": { "success": false, "error": { "code": "JSON_REQUIRED", "message": "Send an application/json body." } }
+              }
+            }
+          },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "503": { "$ref": "#/components/responses/Unavailable" }
+        }
+      },
+      "get": {
+        "operationId": "listPayments",
+        "tags": ["Agent payments"],
+        "summary": "List retained requests for the authenticated vault",
+        "description": "Returns requests in reverse insertion order. Resolved requests are eligible for pruning after 90 days. Preserve receipts needed for longer reconciliation.",
+        "responses": {
+          "200": {
+            "description": "The vault's retained payment records. A vault with no retained records returns an empty array.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/PaymentListResponse" },
+                "example": { "success": true, "data": [] }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "503": { "$ref": "#/components/responses/Unavailable" }
+        }
+      }
+    },
+    "/api/v1/payments/{id}": {
+      "get": {
+        "operationId": "getPayment",
+        "tags": ["Agent payments"],
+        "summary": "Read one payment request and its current outcome",
+        "description": "Poll the ID returned by requestPayment. Report a verified Stellar payment when status is settled. For a verification_failed result, reconcile the supplied transaction hash before creating another request.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The lowercase request ID from data.id, including its 0x prefix.",
+            "schema": { "$ref": "#/components/schemas/RequestId" },
+            "example": "0x84f3d6020445b92c82d6407bc6622705d0d1e0e03a48fcaa33c71d08853da7a9"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current payment record. Review decisions and settlement failures are reported in data.status.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/PaymentResponse" },
+                "examples": {
+                  "settled": { "$ref": "#/components/examples/SettledPayment" },
+                  "rejected": { "$ref": "#/components/examples/RejectedPayment" }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request ID has an invalid format.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ApiError" }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": {
+            "description": "The request is absent from the authenticated vault's retained records.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ApiError" },
+                "example": { "success": false, "error": { "code": "PAYMENT_NOT_FOUND", "message": "This payment request was not found." } }
+              }
+            }
+          },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "503": { "$ref": "#/components/responses/Unavailable" }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "AgentKey": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "Opaque vault key with spp_ prefix",
+        "description": "Issue the agent key in the wallet workspace. Send it as Authorization: Bearer <vault key>. A replacement key invalidates the prior key. Store the key in a server-side secret or your MCP host's private environment."
+      }
+    },
+    "schemas": {
+      "RequestId": {
+        "type": "string",
+        "pattern": "^0x[0-9a-f]{64}$"
+      },
+      "AccountAddress": {
+        "type": "string",
+        "pattern": "^G[A-Z2-7]{55}$",
+        "description": "A Stellar account StrKey address with a valid checksum."
+      },
+      "ContractAddress": {
+        "type": "string",
+        "pattern": "^C[A-Z2-7]{55}$",
+        "description": "A Soroban contract StrKey address with a valid checksum."
+      },
+      "USDCAmount": {
+        "type": "string",
+        "pattern": "^(?:0|[1-9][0-9]{0,11})(?:\\.[0-9]{1,7})?$",
+        "not": { "pattern": "^0(?:\\.0{1,7})?$" },
+        "description": "Positive Testnet USDC decimal string with up to seven fractional digits. The Stellar limit is 922337203685.4775807 USDC. A vault applies its own limits and available balance.",
+        "examples": ["0.01"]
+      },
+      "PaymentRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["recipient", "amount", "service", "purpose", "idempotencyKey"],
+        "properties": {
+          "recipient": {
+            "oneOf": [
+              { "$ref": "#/components/schemas/AccountAddress" },
+              { "$ref": "#/components/schemas/ContractAddress" }
+            ],
+            "description": "Recipient in the vault's allowlist. A Stellar account needs the Circle Testnet USDC trustline."
+          },
+          "amount": { "$ref": "#/components/schemas/USDCAmount" },
+          "service": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000,
+            "description": "Vendor or service name. The API trims leading and trailing whitespace."
+          },
+          "purpose": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000,
+            "description": "What the agent is buying and how it serves the owner's written policy. The API trims leading and trailing whitespace."
+          },
+          "evidence": {
+            "type": "string",
+            "maxLength": 10000,
+            "description": "Optional public source or redacted evidence for the reviewer. The complete review payload, including service and purpose, is limited to 12,000 UTF-8 bytes."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "A vault-scoped identifier for the intended purchase. Save it with the request before sending. Trimmed by the API."
+          }
+        }
+      },
+      "ConfigResponse": {
+        "type": "object",
+        "required": ["success", "data"],
+        "properties": {
+          "success": { "const": true },
+          "data": {
+            "type": "object",
+            "required": ["network", "networkPassphrase", "rpcUrl", "usdcIssuer", "usdcContract", "executor"],
+            "properties": {
+              "network": { "const": "stellar:testnet" },
+              "networkPassphrase": { "type": "string", "examples": ["Test SDF Network ; September 2015"] },
+              "rpcUrl": { "type": "string", "format": "uri" },
+              "usdcIssuer": { "$ref": "#/components/schemas/AccountAddress" },
+              "usdcContract": { "$ref": "#/components/schemas/ContractAddress" },
+              "executor": { "$ref": "#/components/schemas/AccountAddress" }
+            }
+          }
+        }
+      },
+      "PaymentStatus": {
+        "type": "string",
+        "enum": ["queued", "evaluating", "awaiting_finality", "approved", "executing", "settled", "needs_information", "rejected", "expired", "failed", "verification_failed"],
+        "description": "Continue polling for `queued`, `evaluating`, `awaiting_finality`, `approved`, and `executing`. Status `settled` means Stellar receipt verification succeeded. Statuses `needs_information` and `rejected` are review outcomes. Statuses `failed` and `verification_failed` can require transaction reconciliation. Status `expired` means payment authorization expired."
+      },
+      "Payment": {
+        "type": "object",
+        "required": ["id", "vaultId", "treasuryId", "agentId", "recipient", "amount", "amountUnits", "service", "purpose", "policyVersion", "status", "createdAt", "expiresAt"],
+        "if": { "properties": { "status": { "const": "settled" } }, "required": ["status"] },
+        "then": {
+          "required": ["decision", "genlayerHash", "transactionHash"],
+          "properties": { "decision": { "const": "approved" } }
+        },
+        "properties": {
+          "id": { "$ref": "#/components/schemas/RequestId" },
+          "vaultId": { "$ref": "#/components/schemas/ContractAddress" },
+          "treasuryId": {
+            "$ref": "#/components/schemas/ContractAddress",
+            "description": "Compatibility alias for vaultId."
+          },
+          "agentId": {
+            "$ref": "#/components/schemas/ContractAddress",
+            "description": "Compatibility alias for vaultId."
+          },
+          "recipient": {
+            "oneOf": [
+              { "$ref": "#/components/schemas/AccountAddress" },
+              { "$ref": "#/components/schemas/ContractAddress" }
+            ]
+          },
+          "amount": { "$ref": "#/components/schemas/USDCAmount" },
+          "amountUnits": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$",
+            "description": "Integer base units as a string. There are 10,000,000 base units in one USDC.",
+            "examples": ["100000"]
+          },
+          "service": { "type": "string" },
+          "purpose": { "type": "string" },
+          "policyVersion": { "type": "integer", "minimum": 1, "maximum": 4294967295 },
+          "status": { "$ref": "#/components/schemas/PaymentStatus" },
+          "decision": {
+            "type": "string",
+            "enum": ["approved", "rejected", "needs_information"],
+            "description": "Finalized GenLayer verdict when available. An approved verdict precedes Stellar settlement. The wallet owner can read the review explanation in the workspace."
+          },
+          "genlayerHash": {
+            "type": "string",
+            "pattern": "^0x[0-9a-f]{64}$",
+            "description": "GenLayer evaluation transaction reference when recorded. Read decision for the finalized verdict."
+          },
+          "transactionHash": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "Stellar transaction hash when recorded. It can appear during execution. Use status and the receipt to verify settlement."
+          },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The earlier of the policy expiry and one hour from request creation, rounded down to the second."
+          }
+        }
+      },
+      "PaymentResponse": {
+        "type": "object",
+        "required": ["success", "data"],
+        "properties": {
+          "success": { "const": true },
+          "data": { "$ref": "#/components/schemas/Payment" }
+        }
+      },
+      "PaymentListResponse": {
+        "type": "object",
+        "required": ["success", "data"],
+        "properties": {
+          "success": { "const": true },
+          "data": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/Payment" }
+          }
+        }
+      },
+      "ApiError": {
+        "type": "object",
+        "required": ["success", "error"],
+        "properties": {
+          "success": { "const": false },
+          "error": {
+            "type": "object",
+            "required": ["code", "message"],
+            "properties": {
+              "code": { "type": "string" },
+              "message": { "type": "string" }
+            }
+          }
+        }
+      }
+    },
+    "responses": {
+      "Unauthorized": {
+        "description": "Missing, malformed, or invalid vault key.",
+        "headers": {
+          "WWW-Authenticate": {
+            "schema": { "type": "string", "const": "Bearer" }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ApiError" },
+            "example": { "success": false, "error": { "code": "INVALID_API_KEY", "message": "A valid agent API key is required." } }
+          }
+        }
+      },
+      "RateLimited": {
+        "description": "The API rate limit was exceeded. Honor Retry-After before retrying.",
+        "headers": {
+          "Retry-After": {
+            "description": "Delay in seconds before attempting the request again.",
+            "schema": { "type": "integer", "minimum": 0 },
+            "example": 60
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ApiError" },
+            "example": { "success": false, "error": { "code": "RATE_LIMITED", "message": "Too many requests. Wait a minute and retry." } }
+          }
+        }
+      },
+      "Unavailable": {
+        "description": "A temporary backend or upstream failure. Back off. If a submission response was lost, reuse the saved payload and idempotency key.",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ApiError" },
+            "example": { "success": false, "error": { "code": "UPSTREAM_UNAVAILABLE", "message": "The service is temporarily unavailable." } }
+          }
+        }
+      }
+    },
+    "examples": {
+      "QueuedPayment": {
+        "summary": "Accepted for review",
+        "description": "Initial queued response for the Testnet payment shown in SettledPayment.",
+        "value": {
+          "success": true,
+          "data": {
+            "id": "0x84f3d6020445b92c82d6407bc6622705d0d1e0e03a48fcaa33c71d08853da7a9",
+            "vaultId": "CBR2JT2TBCPKKP6KSH6AGFXDDG4L2IG3AD3MHZ2FTEWQDV6D4D7SS6FQ",
+            "treasuryId": "CBR2JT2TBCPKKP6KSH6AGFXDDG4L2IG3AD3MHZ2FTEWQDV6D4D7SS6FQ",
+            "agentId": "CBR2JT2TBCPKKP6KSH6AGFXDDG4L2IG3AD3MHZ2FTEWQDV6D4D7SS6FQ",
+            "recipient": "GBEDYAIRWCFSCTQZGFXS56BJEKJRJPUP6P3BYC3PJ7WUQ2RKVJM4AOH7",
+            "amount": "0.01",
+            "amountUnits": "100000",
+            "service": "SEC EDGAR public company data API",
+            "purpose": "Retrieve public company facts from SEC EDGAR for the authorized company research project.",
+            "policyVersion": 1,
+            "status": "queued",
+            "createdAt": "2026-11-28T23:35:27.260Z",
+            "expiresAt": "2026-11-29T00:35:27.000Z"
+          }
+        }
+      },
+      "SettledPayment": {
+        "summary": "Verified Stellar Testnet payout",
+        "description": "The hosted verification recorded this approval and 0.01 Circle Testnet USDC transfer on Stellar ledger 5977074. [Horizon transfer](https://horizon-testnet.stellar.org/transactions/4656e117e325f5cf1c5bcc7669af477182f8707533ed225b8916b42eac254013/operations)",
+        "value": {
+          "success": true,
+          "data": {
+            "id": "0x84f3d6020445b92c82d6407bc6622705d0d1e0e03a48fcaa33c71d08853da7a9",
+            "vaultId": "CBR2JT2TBCPKKP6KSH6AGFXDDG4L2IG3AD3MHZ2FTEWQDV6D4D7SS6FQ",
+            "treasuryId": "CBR2JT2TBCPKKP6KSH6AGFXDDG4L2IG3AD3MHZ2FTEWQDV6D4D7SS6FQ",
+            "agentId": "CBR2JT2TBCPKKP6KSH6AGFXDDG4L2IG3AD3MHZ2FTEWQDV6D4D7SS6FQ",
+            "recipient": "GBEDYAIRWCFSCTQZGFXS56BJEKJRJPUP6P3BYC3PJ7WUQ2RKVJM4AOH7",
+            "amount": "0.01",
+            "amountUnits": "100000",
+            "service": "SEC EDGAR public company data API",
+            "purpose": "Retrieve public company facts from SEC EDGAR for the authorized company research project.",
+            "policyVersion": 1,
+            "status": "settled",
+            "decision": "approved",
+            "genlayerHash": "0xad9a16b5801d29d575a1ccf6a57ae19d4db65f2aca059ca378aae38ebc4d68b6",
+            "transactionHash": "4656e117e325f5cf1c5bcc7669af477182f8707533ed225b8916b42eac254013",
+            "createdAt": "2026-11-28T23:35:27.260Z",
+            "expiresAt": "2026-11-29T00:35:27.000Z"
+          }
+        }
+      },
+      "RejectedPayment": {
+        "summary": "Out-of-policy request rejected at review",
+        "description": "The hosted verification recorded this GenLayer rejection for an entertainment purchase under a research mandate.",
+        "value": {
+          "success": true,
+          "data": {
+            "id": "0xda85f97da880a72ab9d1360ba15a4580856ab1930b89814e83c1c6a58abd9c18",
+            "vaultId": "CBR2JT2TBCPKKP6KSH6AGFXDDG4L2IG3AD3MHZ2FTEWQDV6D4D7SS6FQ",
+            "treasuryId": "CBR2JT2TBCPKKP6KSH6AGFXDDG4L2IG3AD3MHZ2FTEWQDV6D4D7SS6FQ",
+            "agentId": "CBR2JT2TBCPKKP6KSH6AGFXDDG4L2IG3AD3MHZ2FTEWQDV6D4D7SS6FQ",
+            "recipient": "GBEDYAIRWCFSCTQZGFXS56BJEKJRJPUP6P3BYC3PJ7WUQ2RKVJM4AOH7",
+            "amount": "0.01",
+            "amountUnits": "100000",
+            "service": "Arcade game credits",
+            "purpose": "Purchase video game credits for entertainment.",
+            "policyVersion": 1,
+            "status": "rejected",
+            "decision": "rejected",
+            "genlayerHash": "0x00a772e5f586d307c042093131b0c60234ca5941423b500c6ca1c115c61044e6",
+            "createdAt": "2026-11-28T23:30:44.575Z",
+            "expiresAt": "2026-11-29T00:30:44.000Z"
+          }
+        }
+      }
+    }
+  }
+}

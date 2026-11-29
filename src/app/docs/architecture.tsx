@@ -2,12 +2,17 @@ import { ArrowDown, ArrowRight, Database, Fingerprint, ShieldCheck, Terminal, Wa
 import { organization } from "../../lib/testnet-evidence";
 
 const outcomes = [
-  ["queued · evaluating · awaiting_finality", "Keep polling. The worker is registering or reviewing the request on StudioNet."],
-  ["approved · executing", "GenLayer approved the request. Keep polling the same ID while Stellar settlement is prepared or checked. A hash can appear during execution."],
-  ["settled", "The worker verified the payout event and matching USDC transfer. Reconcile using transactionHash."],
-  ["needs_information", "Supply the missing evidence in a new request with a fresh idempotency key."],
-  ["rejected · expired", "Check the policy, verdict, and expiry before preparing a new purchase."],
-  ["failed · verification_failed", "Inspect the transaction hash, if available, and reconcile the outcome before retrying a purchase."],
+  ["queued", "Pending", "The request is saved and waiting for the worker. Keep polling the same ID."],
+  ["evaluating", "Pending", "The worker is preparing or registering the review on GenLayer. Keep polling."],
+  ["awaiting_finality", "Pending", "The review was submitted to GenLayer. Wait for the finalized verdict."],
+  ["approved", "Pending", "GenLayer approved the request. The worker still needs to prepare the Stellar payout."],
+  ["executing", "Pending", "The worker recorded a Stellar transaction hash and is submitting or checking the transaction."],
+  ["settled", "Terminal", "The worker verified the vault event and matching USDC transfer. Record transactionHash as the receipt."],
+  ["needs_information", "Terminal", "Read the owner’s review explanation. Submit revised evidence under a new key if the purchase is still needed."],
+  ["rejected", "Terminal", "Review the verdict and the current policy with the owner before making a new request."],
+  ["expired", "Terminal", "The request’s authorization window elapsed. Check the policy and current purchase intent before resubmitting."],
+  ["failed", "Terminal", "Read the owner’s details and reconcile any recorded transaction hash before considering a replacement."],
+  ["verification_failed", "Terminal", "Settlement could not be verified. Ask the owner to reconcile the transaction and check the ledger before considering a replacement."],
 ];
 
 const ownerRoutes = [
@@ -65,18 +70,18 @@ export function PaymentLifecycle() {
       <li><strong>Stellar payout</strong><code>approved → executing</code></li>
       <li><strong>Verified receipt</strong><code>settled</code></li>
     </ol>
-    <p>A payment request expires after at most one hour, bounded by the vault’s policy expiry. There is a separate verdict and transaction status. A GenLayer approval can arrive before Stellar records a transfer.</p>
+    <p>The authorization window lasts up to one hour and is capped by the vault’s policy expiry. An already submitted Stellar transaction can still need reconciliation. Use the payment status to decide whether to keep polling or record the outcome.</p>
     <div className="guide-table">
       <table>
         <caption>Statuses returned by the payment API</caption>
-        <thead><tr><th scope="col">Status</th><th scope="col">Next action</th></tr></thead>
-        <tbody>{outcomes.map(([status, action]) => <tr key={status}><th scope="row"><code>{status}</code></th><td>{action}</td></tr>)}</tbody>
+        <thead><tr><th scope="col">Status</th><th scope="col">Stage</th><th scope="col">Next action</th></tr></thead>
+        <tbody>{outcomes.map(([status, stage, action]) => <tr key={status}><th scope="row"><code>{status}</code></th><td>{stage}</td><td>{action}</td></tr>)}</tbody>
       </table>
     </div>
     <ul className="guide-list">
-      <li>For an interrupted response or HTTP 503, retry the saved payload with the same key. The server returns the original request and its current result.</li>
-      <li>For HTTP 409 with <code>IDEMPOTENCY_CONFLICT</code>, restore the original payload or use a new key for a genuinely different purchase. For HTTP 429, honor <code>Retry-After</code>.</li>
-      <li>For policy or budget errors such as <code>RECIPIENT_DENIED</code> or <code>WEEKLY_BUDGET</code>, ask the owner to review the policy or available balance.</li>
+      <li>Once you have an ID, resume with its GET endpoint. If a submission timed out or returned HTTP 503 before you saved the ID, retry the saved JSON and key to recover the existing record.</li>
+      <li>For HTTP 409 with <code>IDEMPOTENCY_CONFLICT</code>, restore the original payload and key. Reserve a new key for a distinct purchase or for a revised request after the reviewer asks for evidence.</li>
+      <li>For HTTP 429, wait for <code>Retry-After</code>. Keep a polling deadline in the client and persist the request ID so a later run can continue.</li>
     </ul>
   </section>;
 }

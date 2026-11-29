@@ -4,7 +4,10 @@ import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import { organization } from "../../lib/testnet-evidence";
 import { Architecture, PaymentLifecycle } from "./architecture";
-import { AgentIntegration, Quickstart } from "./integration";
+import { Automation, McpIntegration } from "./automation";
+import { AgentIntegration } from "./integration";
+import { PaymentReference } from "./payment-reference";
+import { Quickstart } from "./quickstart";
 import { ContractReference, ReleaseChanges, SelfHosting, Verification } from "./reference";
 import "./docs.css";
 
@@ -15,10 +18,13 @@ export const metadata: Metadata = {
 
 const contents = [
   ["quickstart", "Wallet quickstart"],
-  ["architecture", "Architecture"],
   ["rest", "REST API"],
-  ["mcp", "MCP integration"],
+  ["result", "Read the result"],
   ["lifecycle", "Statuses and retries"],
+  ["http-reference", "API fields and errors"],
+  ["automation", "Agent integration"],
+  ["mcp", "MCP integration"],
+  ["architecture", "Architecture"],
   ["contracts", "Contract references"],
   ["verification", "Verify a payment"],
   ["deployment", "Run locally"],
@@ -52,13 +58,16 @@ export default function DocsPage() {
         <div className="guide-intro">
           <div className="guide-network"><span />Stellar Testnet</div>
           <h1>Developer documentation</h1>
-          <p>Set up a vault for an agent, authorize a spending policy, and trace the first USDC payment from a GenLayer verdict to a Stellar receipt.</p>
-          <div className="guide-intro-links"><a href="#quickstart">Set up a vault</a><a href="#rest">Integrate an agent</a><a href="#verification">Inspect the proof</a></div>
+          <p>Start with a wallet to create and fund a vault. With a vault key, submit a payment request, track its outcome, and verify the resulting USDC transfer on Stellar.</p>
+          <div className="guide-intro-links"><a href="#quickstart">Set up a vault</a><a href="#rest">Make your first request</a><a href="#automation">Integrate an agent</a></div>
         </div>
         <Quickstart />
-        <Architecture />
         <AgentIntegration />
         <PaymentLifecycle />
+        <PaymentReference />
+        <Automation />
+        <McpIntegration />
+        <Architecture />
         <ContractReference />
         <Verification />
         <SelfHosting />
