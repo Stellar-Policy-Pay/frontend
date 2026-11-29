@@ -104,6 +104,12 @@ code { font-family: inherit; font-variant-numeric: tabular-nums; }
 .breadcrumb { color: var(--muted); }
 .breadcrumb strong { color: var(--ink); font-weight: 650; }
 .topbar-actions { gap: 13px; }
+.workspace-docs-link { display: inline-flex; align-items: center; justify-content: center; flex: none; gap: 5px; min-height: 36px; color: var(--link); text-decoration: none; }
+.workspace-docs-link:hover { text-decoration: underline; }
+@media (max-width: 560px) {
+  .workspace-docs-link { width: 29px; }
+  .workspace-docs-link span { display: none; }
+}
 .network-badge, .badge { display: inline-flex; align-items: center; gap: 7px; width: fit-content; white-space: nowrap; font-weight: 650; font-size: 12px; line-height: 1.3; border-radius: 100px; }
 .network-badge { padding: 7px 12px; background: #202d4c; color: #bcd1ff; }
 .network-badge > span, .badge > span { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }

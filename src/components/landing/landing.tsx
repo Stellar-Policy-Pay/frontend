@@ -4,7 +4,8 @@ import { ArrowDown, ArrowLeft, ArrowRight, ArrowUpRight, Check, X } from "lucide
 import Link from "next/link";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Iris } from "./iris";
-import { deployedProof, repositories, stages } from "./stages";
+import { evidence, organization, stellarTransaction } from "../../lib/testnet-evidence";
+import { stages } from "./stages";
 import { useRing } from "./use-ring";
 
 function StagePlate({ index, className = "" }: { index: number; className?: string }) {
@@ -15,8 +16,6 @@ function StagePlate({ index, className = "" }: { index: number; className?: stri
     <span className="plate-code">{code}</span>
   </span>;
 }
-
-const receipt = "https://stellar.expert/explorer/testnet/tx/4656e117e325f5cf1c5bcc7669af477182f8707533ed225b8916b42eac254013";
 
 export function Landing() {
   const ring = useRing();
@@ -49,7 +48,8 @@ export function Landing() {
       <nav aria-label="Main navigation">
         <a href="#workflow">Workflow</a>
         <a href="#integration">Integrate</a>
-        <a href={repositories}>GitHub <ArrowUpRight size={13} aria-hidden="true" /></a>
+        <Link href="/docs">Docs</Link>
+        <a href={organization}>GitHub <ArrowUpRight size={13} aria-hidden="true" /></a>
       </nav>
       <Link className="spp-button" href="/workspace">Open workspace <ArrowUpRight size={17} aria-hidden="true" /></Link>
     </header>
@@ -155,16 +155,16 @@ export function Landing() {
           <Link href="/workspace" className="spp-button">Open workspace <ArrowUpRight size={17} aria-hidden="true" /></Link>
         </div>
         <div className="integration-links">
-          <a href={`${repositories}/backend#rest-and-mcp`}><span><strong>Connect with REST or MCP</strong><small>Setup and request examples</small></span><ArrowUpRight aria-hidden="true" size={19} /></a>
-          <a href={receipt}><span><strong>Inspect a settled transfer</strong><small>0.01 Circle USDC on Stellar Testnet</small></span><ArrowUpRight aria-hidden="true" size={19} /></a>
-          <a href={deployedProof}><span><strong>Read the testnet deployment record</strong><small>Review references, vaults, and receipts</small></span><ArrowUpRight aria-hidden="true" size={19} /></a>
+          <Link href="/docs#rest"><span><strong>Connect with REST or MCP</strong><small>Setup and request examples</small></span><ArrowUpRight aria-hidden="true" size={19} /></Link>
+          <a href={stellarTransaction(evidence.payout)}><span><strong>Inspect a settled transfer</strong><small>0.01 Circle USDC on Stellar Testnet</small></span><ArrowUpRight aria-hidden="true" size={19} /></a>
+          <a href={evidence.record}><span><strong>Read the testnet deployment record</strong><small>Review references, vaults, and receipts</small></span><ArrowUpRight aria-hidden="true" size={19} /></a>
         </div>
       </section>
     </main>
 
     <footer className="spp-footer">
       <p className="footer-wordmark" aria-hidden="true">Stellar Policy Pay</p>
-      <div><span>Stellar Policy Pay</span><a href={repositories}>Source on GitHub <ArrowUpRight size={14} aria-hidden="true" /></a><a href="https://developers.stellar.org/docs/networks">Stellar Testnet <ArrowUpRight size={14} aria-hidden="true" /></a></div>
+      <div><span>Stellar Policy Pay</span><Link href="/docs">Documentation</Link><a href={organization}>Source on GitHub <ArrowUpRight size={14} aria-hidden="true" /></a><a href="https://developers.stellar.org/docs/networks">Stellar Testnet <ArrowUpRight size={14} aria-hidden="true" /></a></div>
     </footer>
 
     <dialog ref={drawer} className="stage-drawer" aria-labelledby="drawer-heading" onClose={() => setDetail(null)} onClick={(event) => { if (event.target === event.currentTarget) drawer.current?.close(); }}>

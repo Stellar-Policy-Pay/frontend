@@ -88,6 +88,3 @@ export const stages = [
 ] as const;
 
 export type Stage = (typeof stages)[number];
-
-export const repositories = "https://github.com/Stellar-Policy-Pay";
-export const deployedProof = "https://github.com/Stellar-Policy-Pay/backend/blob/main/docs/deployments/hosted-testnet.json";
