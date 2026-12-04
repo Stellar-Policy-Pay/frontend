@@ -2,6 +2,12 @@
 
 Design a responsive landing page and wallet workspace for Stellar Policy Pay. The audience is an agent builder or operations lead who needs to fund an AI agent, set a spending policy, and verify which requests moved USDC. Use the top-down lens ring from Aperture Row as the landing page’s primary interaction.
 
+## Explain authority and payment outcomes
+
+Give builders a direct path from the overview to the explanation of agent signing risk, the wallet setup, and the first verified receipt. Keep the narrative grounded in Stellar’s live payment tooling and the product’s Circle USDC Testnet run. [Why agent spending needs a policy](https://stellar-policy-pay.vercel.app/docs#why-policy) · [Verified payout](https://stellar-policy-pay.vercel.app/docs#verification)
+
+In the workspace, use **Agent key** for the request credential and **Wallet signature** for owner approval. A review is a decision about the purchase. A Stellar receipt establishes that USDC moved. Surface pending confirmation and requests for evidence with the next action and the available chain links.
+
 ## Visual direction
 
 Use a near-black canvas `#0b0c0e`, off-white text `#eef0f3`, muted gray, thin borders, and cobalt `#3d7bff` with lighter blue for focus and active controls. Set headings in uppercase Barlow Condensed, interface labels in Barlow Semi Condensed, and body copy in Inter. Carry the same type, aperture mark, and color palette into the workspace. Draw the static grain once.

@@ -2,6 +2,12 @@
 
 Give each software agent a USDC vault with its own spending policy. In the workspace, you can fund a vault, set limits, issue a key to an agent, and trace a payment from its GenLayer verdict to its Stellar receipt. The hosted workspace uses Circle USDC on Stellar Testnet. [Open the workspace](https://stellar-policy-pay.vercel.app/workspace) · [Read the documentation](https://stellar-policy-pay.vercel.app/docs)
 
+## Why the workspace exists
+
+Stellar already gives agents a way to pay for APIs through x402. An owner still needs to control what a given agent can spend. A model can infer the wrong amount or follow a misleading instruction, and a wallet signing key gives it the authority to act on that output. The workspace keeps the owner’s key in the connected Stellar wallet and gives the agent a separate, one-vault request credential. [Stellar x402 announcement](https://stellar.org/blog/foundation-news/x402-on-stellar) · [Why agent spending needs a policy](https://stellar-policy-pay.vercel.app/docs#why-policy)
+
+The workspace lets the owner set hard recipient and budget limits alongside a written mandate. For a research agent, allowlist the data provider, set a small per-payment and weekly cap, and ask for evidence that the requested data fits its task. The workspace shows the review outcome and the Stellar receipt so the owner can check why a payout was approved and where the USDC went. [Policy walkthrough](https://stellar-policy-pay.vercel.app/docs#quickstart)
+
 ## Set up your first vault
 
 1. Install Varial, formerly Freighter, and select Stellar Testnet. Fund your signing account with test XLM for network fees. Add a trustline for Circle Testnet USDC to your wallet and to any Stellar account you plan to pay. [Stellar Testnet funding](https://lab.stellar.org/account/fund) · [Circle USDC faucet](https://faucet.circle.com/)
@@ -10,6 +16,8 @@ Give each software agent a USDC vault with its own spending policy. In the works
 4. Use the key for the REST API or MCP server. Watch **Payment history** for review status, the GenLayer rationale, and the Stellar link. A payout marked **Settled** has a verified transfer. [REST and MCP integration](https://stellar-policy-pay.vercel.app/docs)
 
 For a funding or policy action that is already awaiting confirmation, use **Check status** to retry the prepared operation with its existing wallet signature.
+
+If a vault key is exposed, select **Issue or rotate key** for that vault. An accepted payment request can still be in flight after rotation. To stop new payouts, sign a pause or revocation and confirm it on Stellar, then check any recorded transaction hashes in **Payment history**. [Incident response](https://stellar-policy-pay.vercel.app/docs#incident-response)
 
 ## Architecture
 

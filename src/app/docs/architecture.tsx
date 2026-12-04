@@ -48,6 +48,11 @@ export function Architecture() {
     </figure>
     <p>The wallet holds the owner’s signing key. The app sends the prepared XDR to the wallet and forwards the signed envelope to the API. For agent requests, the API checks the latest vault snapshot and reserves capacity for outstanding payments in MongoDB. A hosted Vercel Queues worker persists signed transactions before sending them so retries can reconcile the same transaction. <a href={organization + "/backend#architecture-and-controls"}>Backend architecture and source</a></p>
     <p>The executor verifies that GenLayer finalized an approval for the exact request hash, mandate hash, and current policy version. Soroban independently enforces the executor signature, current version, allowed recipient, expiry, caps, and replay marker. The system trusts the executor to act on the verified GenLayer verdict. Mandate and request context are sent to StudioNet. Share only the material needed for review. <a href={organization + "/contracts#architecture-and-authorization"}>Contract authorization model</a></p>
+    <h3 id="incident-response">Respond to credential exposure</h3>
+    <ul className="guide-list">
+      <li><strong>Agent key exposed.</strong> Rotate the key in the workspace. That removes the old key’s API access, and already accepted requests can still be in flight. If a suspicious request was accepted, sign a pause or revocation, confirm it on Stellar, and reconcile any recorded transaction hash.</li>
+      <li><strong>Executor key exposed.</strong> Pause or revoke every vault that trusts the signer and confirm the change on Stellar. Check ledger transfers directly, since the signer can authorize an eligible payout outside the API. An owner can withdraw remaining funds or rotate to a new executor. Before resuming, verify the replacement signer and reconcile the current policy and spend. <a href={organization + "/backend#credential-scope-and-incident-response"}>Operator recovery guide</a></li>
+    </ul>
     <h3>Owner HTTP interface</h3>
     <p>The Next.js proxy preserves the request origin and session cookie. Owner and authentication write requests must come from the configured frontend origin.</p>
     <div className="guide-table">

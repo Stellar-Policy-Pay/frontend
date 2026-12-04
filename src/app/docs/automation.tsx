@@ -29,7 +29,7 @@ const mcpConfig = `{
 export function Automation() {
   return <section className="guide-section" id="automation" aria-labelledby="automation-title">
     <h2 id="automation-title">Integrate an agent</h2>
-    <p>Import the OpenAPI document into your HTTP tooling, or give your agent the plain-text guide. Supply the vault key through the tool’s secret configuration. Start with a purchase that the owner has authorized under the vault policy. <a href="/openapi.json">OpenAPI JSON</a> · <a href="/llms.txt">Plain-text agent guide</a></p>
+    <p>Import the OpenAPI document into your HTTP tooling, or give your agent the plain-text guide. Supply the vault key through the tool’s secret configuration. Give each agent host its own vault credential and keep Stellar signing keys in the wallet or executor environment. Start with a purchase that the owner has authorized under the vault policy. <a href="/openapi.json">OpenAPI JSON</a> · <a href="/llms.txt">Plain-text agent guide</a></p>
 
     <h3>Run the Node example</h3>
     <p>Use Node.js 22.12 or newer. Set <code>SPP_AGENT_API_KEY</code> privately and use the saved <code>payment.json</code> from the REST walkthrough. The example submits that file once, prints the request ID, and checks status for up to five minutes. For a local deployment, set <code>SPP_BASE_URL</code> to the local frontend origin. <a href="/examples/pay-and-wait.mjs" download>Download the Node example</a> · <a href="#rest">Prepare payment.json</a></p>

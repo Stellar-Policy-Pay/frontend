@@ -82,7 +82,7 @@ export function PaymentReference() {
     <p>Agents receive the structured decision. The wallet owner can read its explanation in <b>Payment history</b>. Keep your own receipt records. Resolved requests become eligible for pruning 90 days after creation.</p>
 
     <h3>Handle HTTP errors</h3>
-    <p>Application errors return <code>success: false</code> and an <code>error</code> object. Use <code>error.code</code> to decide what to do. A GenLayer rejection is a payment status returned by a successful lookup.</p>
+    <p>Application errors return <code>success: false</code> and an <code>error</code> object. Use <code>error.code</code> to decide what to do. A GenLayer rejection is a payment status returned by a successful lookup. An input or policy error can stop a request before review. If a submission times out or returns HTTP 503, recover by looking up the existing ID or retrying the original payload and idempotency key. <a href="#lifecycle">Recovery by payment status</a></p>
     <CodeExample title="HTTP 409 error example" text={errorExample} />
     <div className="guide-table">
       <table>

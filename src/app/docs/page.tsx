@@ -9,14 +9,16 @@ import { AgentIntegration } from "./integration";
 import { PaymentReference } from "./payment-reference";
 import { Quickstart } from "./quickstart";
 import { ContractReference, ReleaseChanges, SelfHosting, Verification } from "./reference";
+import { WhyPolicy } from "./why-policy";
 import "./docs.css";
 
 export const metadata: Metadata = {
   title: "Developer documentation · Stellar Policy Pay",
-  description: "Set up agent vaults, integrate the REST API or MCP tools, and verify USDC payments on Stellar Testnet.",
+  description: "Give agents scoped payment access, configure a Soroban USDC vault, and verify payouts on Stellar Testnet.",
 };
 
 const contents = [
+  ["why-policy", "Why agents need spending limits"],
   ["quickstart", "Wallet quickstart"],
   ["rest", "REST API"],
   ["result", "Read the result"],
@@ -25,6 +27,7 @@ const contents = [
   ["automation", "Agent integration"],
   ["mcp", "MCP integration"],
   ["architecture", "Architecture"],
+  ["incident-response", "Credential exposure"],
   ["contracts", "Contract references"],
   ["verification", "Verify a payment"],
   ["deployment", "Run locally"],
@@ -58,9 +61,10 @@ export default function DocsPage() {
         <div className="guide-intro">
           <div className="guide-network"><span />Stellar Testnet</div>
           <h1>Developer documentation</h1>
-          <p>Start with a wallet to create and fund a vault. With a vault key, submit a payment request, track its outcome, and verify the resulting USDC transfer on Stellar.</p>
+          <p>Give an agent a USDC budget and keep wallet signing authority with its owner. Create a Stellar Testnet vault, submit a payment request through REST or MCP, and verify what moved on-chain.</p>
           <div className="guide-intro-links"><a href="#quickstart">Set up a vault</a><a href="#rest">Make your first request</a><a href="#automation">Integrate an agent</a></div>
         </div>
+        <WhyPolicy />
         <Quickstart />
         <AgentIntegration />
         <PaymentLifecycle />

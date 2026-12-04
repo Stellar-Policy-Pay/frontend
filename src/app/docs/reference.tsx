@@ -32,7 +32,7 @@ export function ContractReference() {
 export function Verification() {
   return <section className="guide-section" id="verification" aria-labelledby="verification-title">
     <h2 id="verification-title">Verify a payment on Stellar</h2>
-    <p>The hosted wallet setup produced a vault on Stellar Testnet. The owner deposited <strong>0.08 USDC</strong>. After GenLayer finalized approval, the vault sent <strong>0.01 USDC</strong> to the allowed recipient in ledger <strong>{evidence.ledger}</strong> at {evidence.paidAt}. Circle issued the Testnet asset used in this check.</p>
+    <p>In our recorded hosted run, the wallet setup created a vault on Stellar Testnet. The owner deposited <strong>0.08 USDC</strong>. After GenLayer finalized approval, the vault sent <strong>0.01 USDC</strong> to the allowed recipient in ledger <strong>{evidence.ledger}</strong> at {evidence.paidAt}. Circle issued the Testnet asset used in this check.</p>
     <dl className="guide-reference">
       <div><dt>Vault creation</dt><dd><a href={stellarTransaction(evidence.setup)}><code>{evidence.setup}</code></a></dd></div>
       <div><dt>Funding transaction</dt><dd><a href={stellarOperations(evidence.funding)}><code>{evidence.funding}</code></a></dd></div>
@@ -44,6 +44,7 @@ export function Verification() {
     </dl>
     <p>Check that <code>transaction_successful</code> is true. Under <code>asset_balance_changes</code>, verify the transfer has amount <code>0.0100000</code>, the Circle issuer listed above, and the expected vault and recipient. The backend additionally checks the vault’s <code>paid</code> event against the original request and GenLayer transaction. <a href={stellarOperations(evidence.payout)}>Horizon payout operation</a> · <a href={evidence.record}>Full hosted verification record</a></p>
     <CodeExample title="Inspect the Stellar transfer" text={verifyTransfer} />
+    <p>For your own payment, use the hash returned with <code>settled</code> and compare the actual vault, recipient, and amount from your request. The recorded transfer above provides a comparison point for the expected evidence. <a href="#result">Read and verify your result</a></p>
     <p>The same run recorded <code>needs_information</code> for a request without enough support and <code>rejected</code> for an entertainment purchase. Repeating the exact approved request and key returned the same Stellar hash. <a href={organization + "/contracts#verified-payment-and-deployment"}>Contract evidence and chain identifiers</a></p>
   </section>;
 }

@@ -8,7 +8,7 @@ export function Quickstart() {
 
     <ol className="guide-steps">
       <li>
-        <strong>Prepare a Stellar Testnet wallet.</strong> Use Varial or Freighter and select Stellar Testnet. Fund the owner’s Stellar G account with test XLM for fees and reserves. Add the Circle Testnet USDC trustline to the owner and to any G account you plan to pay. Request faucet USDC for the owner wallet. <a href="https://lab.stellar.org/account/fund">Get test XLM</a> · <a href="https://faucet.circle.com/">Get test USDC</a>
+        <strong>Prepare a Stellar Testnet wallet.</strong> Use Varial or Freighter and select Stellar Testnet. Fund the owner’s Stellar G account with test XLM for fees and reserves. Add the Circle Testnet USDC trustline to the owner and to any G account you plan to pay. Request faucet USDC for the owner wallet. Use issuer <code>{evidence.issuer}</code> when adding the trustline. If the workspace prompts you to switch networks, select Stellar Testnet in the wallet and reconnect. <a href="https://lab.stellar.org/account/fund">Get test XLM</a> · <a href="https://faucet.circle.com/">Get test USDC</a>
       </li>
       <li>
         <strong>Connect and sign in.</strong> In the workspace, choose <b>Connect wallet</b>, approve the account selection, and sign the sign-in message. Choose <b>Create your first vault</b> or <b>New agent vault</b> to open the policy form. <Link href="/workspace">Open workspace</Link>
@@ -23,7 +23,7 @@ export function Quickstart() {
         <strong>Issue the agent key.</strong> Under <b>Agent access</b>, choose <b>Issue or rotate key</b>, then <b>Issue new key</b> and <b>Copy key</b>. Save the key in your agent’s secret store while it is displayed. Rotating it immediately invalidates the previous key. <a href="#rest">Send the first request</a>
       </li>
     </ol>
-    <p>Use issuer <code>{evidence.issuer}</code> when adding the USDC trustline. The hosted app moves the faucet-issued Circle asset on Stellar Testnet. <a href="#contracts">Check the asset and deployment addresses</a></p>
+    <p>Before you create a test payment, check that your wallet has test XLM and Circle Testnet USDC, and that the intended G-account recipient has a trustline for the same asset. <a href="#contracts">Check the asset and deployment addresses</a></p>
 
     <h3>Example policy for the first API request</h3>
     <div className="guide-table">
@@ -41,6 +41,6 @@ export function Quickstart() {
 
     <h3>Review results and manage spending</h3>
     <p>Open <b>Payment history</b> in the same vault. Select the GenLayer verdict to read its explanation. A settled payment has a <b>Receipt</b> link, and a request with an earlier Stellar hash can have a <b>Transaction</b> link while the result is still being checked. <a href="#result">Read the same result over HTTP</a></p>
-    <p>Use the vault’s policy controls to change the mandate, pause or revoke spending, or resume with a new policy. Use <b>Withdraw</b> to send available vault USDC back to the signing wallet. For an exposed agent key, rotate it. Use the wallet’s spending controls to stop future payouts. <a href="#architecture">Owner and agent authorization</a></p>
+    <p>Use the vault’s policy controls to change the mandate, pause or revoke spending, or resume with a new policy. Use <b>Withdraw</b> to send available vault USDC back to the signing wallet. For an exposed agent key, rotate it. Use the wallet’s spending controls to stop future payouts. <a href="#incident-response">What to do if a credential is exposed</a></p>
   </section>;
 }

@@ -3,7 +3,7 @@
   "info": {
     "title": "Stellar Policy Pay Agent API",
     "version": "0.1.0",
-    "description": "Request policy-governed Circle USDC payments from a Stellar Testnet vault. A wallet owner creates and funds the vault and issues a vault-scoped agent key in the workspace. Send the key in the Authorization header and keep one idempotency key per intended purchase."
+    "description": "Request policy-governed Circle USDC payments from a Stellar Testnet vault. A wallet owner creates and funds the vault and issues a vault-scoped agent key in the workspace. Send the vault-scoped bearer key in the Authorization header and keep one idempotency key per intended purchase. The key grants payment request and history access for that vault. Owner operations use wallet signatures. A payment is settled once the backend verifies both the vault event and the matching Stellar USDC transfer."
   },
   "servers": [
     { "url": "https://stellar-policy-pay.vercel.app", "description": "Hosted Stellar Testnet application" }
