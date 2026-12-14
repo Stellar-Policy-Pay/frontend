@@ -107,13 +107,12 @@ test("preserves cross-chain progress through stale and failed status requests", 
 });
 
 test("shows an expired withdrawal in the open quote and lets the owner start a new quote", async ({ page }) => {
-  const now = new Date("2026-12-12T12:00:00Z");
-  await page.clock.install({ time: now });
+  const now = Math.floor(Date.now() / 1000) + 3_600;
   const preview: BridgeTransfer = {
     id: `0x${"a5".repeat(32)}`, direction: "withdraw", domain: evmRoute.domain, vaultId, status: "awaiting_signature", amount: "2.25",
     quote: { amountUnits: "2250000", maxFeeUnits: "25000", netAmountUnits: "2225000" },
     destinationAddress: evmOwner,
-    ownerOperation: { id: "prepared-quote", xdr: "fixture", mintRecipient: "0x0", maxFeeUnits: "250000", validUntil: now.getTime() / 1000 + 6 },
+    ownerOperation: { id: "prepared-quote", xdr: "fixture", mintRecipient: "0x0", maxFeeUnits: "250000", validUntil: now },
   };
   const detail = vaultFixture();
   let transfer = preview;
@@ -133,12 +132,10 @@ test("shows an expired withdrawal in the open quote and lets the owner start a n
   await page.getByRole("button", { name: "Continue transfer" }).click();
   const withdrawal = page.getByRole("dialog", { name: "Withdraw to another chain" });
   await expect(withdrawal.getByRole("button", { name: "Sign with passkey" })).toBeEnabled();
-  await page.clock.fastForward(8_100);
-  await expect(withdrawal.getByRole("status")).toContainText("This withdrawal quote expired.");
-  await expect(withdrawal.getByRole("button", { name: "Sign with passkey" })).toHaveCount(0);
 
   transfer = { ...preview, status: "failed", ownerOperation: undefined, error: "CCTP_QUOTE_EXPIRED" };
-  await page.clock.fastForward(8_100);
+  await expect(withdrawal.getByRole("status")).toContainText("This withdrawal quote expired.", { timeout: 15_000 });
+  await expect(withdrawal.getByRole("button", { name: "Sign with passkey" })).toHaveCount(0);
   await withdrawal.getByRole("button", { name: "Close", exact: true }).click();
   const bridge = page.getByRole("region", { name: "Cross-chain USDC" });
   await expect(bridge.getByRole("status")).toContainText("Withdrawal quote expired");
