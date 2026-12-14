@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { amountUnits, dateLabel, formatAmount, makePolicy, shorten } from "../src/lib/values";
+import { amountUnits, dateLabel, formatAmount, localDateTime, makePolicy, shorten } from "../src/lib/values";
 
 it("preserves Stellar's seven fractional digits and large amounts", () => {
   expect(amountUnits(".0000001")).toBe(1n);
@@ -26,9 +26,32 @@ it("translates user input to the owner API while preserving mandate text", () =>
   expect(() => makePolicy({ ...value, weekly: "21" })).toThrow("the weekly limit at or below the lifetime limit");
 });
 
+it("applies the reviewer’s Unicode whitespace and code-point rules to mandates", () => {
+  const value = { perPayment: "0.5", weekly: "4", lifetime: "20", validUntil: "2099-03-05T10:30",
+    recipients: "GBYBJXVCEQL5DYT5DNFFBUPBDE7EQLUCXZY47H75PZPK5SRYVETD73ZB" };
+  expect(() => makePolicy({ ...value, mandate: "🧭".repeat(4) })).toThrow("Use 8 to 4,000 characters");
+  const eight = "🧭".repeat(8);
+  expect(makePolicy({ ...value, mandate: `\u0085\u001c${eight}\u001f ` }).mandate).toBe(eight);
+  expect(makePolicy({ ...value, mandate: "🧭".repeat(4000) }).mandate).toBe("🧭".repeat(4000));
+  expect(() => makePolicy({ ...value, mandate: "🧭".repeat(4001) })).toThrow("Use 8 to 4,000 characters");
+});
+
 it("keeps chain identifiers recognizable and handles unavailable dates", () => {
   expect(shorten("G12345678901234567890")).toBe("G12345…67890");
   expect(shorten("G1234")).toBe("G1234");
   expect(dateLabel("invalid")).toBe("Unavailable");
   expect(dateLabel("2099-03-05T10:30:00Z")).toContain("2099");
+});
+
+it("keeps the policy editor usable when an expiry date is unavailable", () => {
+  expect(localDateTime(new Date(2099, 2, 5, 10, 30, 15))).toBe("2099-03-05T10:30:15");
+  expect(localDateTime(new Date("invalid"))).toBe("");
+});
+
+it("includes a daily cap when set and validates its place between the other caps", () => {
+  const fields = { mandate: "Weather only", perPayment: "0.50", daily: "08.5", weekly: "20", lifetime: "100", validUntil: "2099-03-05T10:30", recipients: "GBYBJXVCEQL5DYT5DNFFBUPBDE7EQLUCXZY47H75PZPK5SRYVETD73ZB" };
+  expect(makePolicy(fields)).toHaveProperty("daily", "8.5");
+  expect(() => makePolicy({ ...fields, daily: "0.1" })).toThrow("per-payment limit at or below the daily limit");
+  expect(() => makePolicy({ ...fields, daily: "30" })).toThrow("daily limit at or below the weekly limit");
+  expect(() => makePolicy({ ...fields, daily: "0" })).toThrow("Enter a positive daily limit");
 });

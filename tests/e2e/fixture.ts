@@ -1,5 +1,9 @@
+import { createPublicKey } from "node:crypto";
 import type { Page } from "@playwright/test";
-import type { PolicyInput, VaultDetail, VaultSummary } from "../../src/lib/api";
+import { xdr } from "@stellar/stellar-sdk";
+import type { OwnerSession, PolicyInput, VaultDetail, VaultSummary } from "../../src/lib/api";
+import type { BridgeRoute, BridgeTransfer } from "../../src/lib/bridge";
+import { contractOwner, fundingOperation, preparedOperation, smartAccountLedger, usdc, walletWasmHash, workspaceConfig } from "../fixtures/owner-transaction";
 
 export const owner = "GBYBJXVCEQL5DYT5DNFFBUPBDE7EQLUCXZY47H75PZPK5SRYVETD73ZB";
 export const receiver = "GCWZMW4EPG5RTBMOSY5RZ2OBDFJU7DVN3IMGKVUEGLHH4O3LPMIYZARD";
@@ -47,50 +51,147 @@ async function installWallet(page: Page, mainnet: boolean) {
   }, { address: owner, signature, passphrase: mainnet ? "Public Global Stellar Network ; September 2015" : networkPassphrase });
 }
 
-export async function startFixture(page: Page, options: { mainnet?: boolean; empty?: boolean; signedIn?: boolean; failFirstConfirm?: boolean } = {}) {
+export async function startFixture(page: Page, options: {
+  mainnet?: boolean; empty?: boolean; signedIn?: boolean; failFirstConfirm?: boolean; passkeyOrigin?: string;
+  telegramCode?: string; failFirstPair?: boolean; bridge?: { route: BridgeRoute; quote: BridgeTransfer };
+} = {}) {
   await installWallet(page, Boolean(options.mainnet));
+  if (options.passkeyOrigin) {
+    await page.route(`${workspaceConfig.rpcUrl}/**`, async (route) => {
+      const headers = { "Access-Control-Allow-Origin": options.passkeyOrigin!, "Access-Control-Allow-Headers": "content-type" };
+      const request = route.request();
+      if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers });
+      const { id, method } = request.postDataJSON();
+      if (method !== "getLedgerEntries") return route.fulfill({ status: 400, headers });
+      const { key, val } = smartAccountLedger();
+      return route.fulfill({ headers, json: {
+        jsonrpc: "2.0", id, result: { latestLedger: 50, entries: [{ key: key.toXdr("base64"), xdr: val.toXdr("base64"), lastModifiedLedgerSeq: 48 }] },
+      } });
+    });
+  }
   let signedIn = Boolean(options.signedIn);
+  let identity: OwnerSession = { address: owner };
+  let registeredKey: string | undefined;
+  let passkeyVerifications = 0;
   let issueCount = 0;
   let operationCount = 0;
   let failed = false;
-  const original = vaultFixture();
+  let failedPair = false;
+  let bridge: BridgeTransfer | undefined;
+  const base = vaultFixture();
+  const original: VaultDetail = options.passkeyOrigin ? {
+    ...base, policy: { ...base.policy, daily: "10" }, dailySpent: "1.75",
+    payments: [...base.payments, { ...base.payments[0], id: `0x${"e5".repeat(32)}`, service: "Observations x402",
+      status: "awaiting_settlement", transactionHash: undefined }],
+  } : base;
   const vaults = new Map<string, VaultDetail>(options.empty ? [] : [[vaultId, original]]);
   const records: Array<{ path: string; body: Record<string, unknown> | null }> = [];
-  const pending = new Map<string, { vaultId?: string; body: Record<string, unknown>; checks: number }>();
+  const pending = new Map<string, { vaultId?: string; body: Record<string, unknown>; checks: number; authEntry?: string }>();
   await page.route("**/api/**", async (route) => {
     const request = route.request();
     const { pathname: path } = new URL(request.url());
     const body = (request.postDataJSON() ?? null) as Record<string, unknown> | null;
     const ok = (data: unknown) => route.fulfill({ json: { success: true, data } });
-    const error = (status: number, message: string) => route.fulfill({ status, json: { success: false, error: { code: "FIXTURE_ERROR", message } } });
+    const error = (status: number, message: string, code = "FIXTURE_ERROR") => route.fulfill({ status, json: { success: false, error: { code, message } } });
     if (request.method() === "POST") records.push({ path, body });
-    if (path === "/api/config") return ok({ network: "stellar:testnet", networkPassphrase, rpcUrl: "https://soroban-testnet.stellar.org", usdcIssuer: receiver, usdcContract: vaultId });
-    if (path === "/api/auth/session") return signedIn ? ok({ address: owner }) : error(401, "Connect your wallet.");
+    const rpId = options.passkeyOrigin && new URL(options.passkeyOrigin).hostname;
+    const passkeys = rpId ? { ...workspaceConfig.fullOrbit!.passkeys!, rpId, walletWasmHash } : undefined;
+    if (path === "/api/config") return ok({
+      network: "stellar:testnet", networkPassphrase, rpcUrl: workspaceConfig.rpcUrl, usdcIssuer: receiver, usdcContract: passkeys ? usdc : vaultId,
+      ...(passkeys || options.telegramCode ? { fullOrbit: { passkeys, bridge: Boolean(options.bridge), ...(options.telegramCode ? { telegramBot: "PolicyPayDemoBot" } : {}) } } : {}),
+    });
+    if (path === "/api/auth/session") return signedIn ? ok(identity) : error(401, "Connect your wallet.");
+    if (rpId && path === "/api/auth/passkey/options") {
+      const challenge = Buffer.alloc(32, body?.mode === "register" ? 10 : 20).toString("base64url");
+      if (body?.mode === "register") return ok({ id: "registration", options: {
+        rp: { id: rpId, name: "Stellar Policy Pay" },
+        user: { id: Buffer.alloc(16, 5).toString("base64url"), name: "new wallet", displayName: "New wallet" },
+        challenge, pubKeyCredParams: [{ type: "public-key", alg: -7 }],
+        authenticatorSelection: { residentKey: "required", userVerification: "required" },
+      } });
+      if (body?.mode === "login") return ok({ id: "login", options: { rpId, challenge, userVerification: "required" } });
+      return error(400, "Invalid ceremony mode.");
+    }
+    if (rpId && path === "/api/auth/passkey/verify") {
+      const response = body?.response as { id?: string; response?: { clientDataJSON?: string; publicKey?: string } } | undefined;
+      if (!response?.id || !response.response?.clientDataJSON) return error(400, "Missing authenticator response.");
+      const client = JSON.parse(Buffer.from(response.response.clientDataJSON, "base64url").toString()) as { type: string; origin: string; challenge: string };
+      const registering = body?.id === "registration";
+      const challenge = Buffer.alloc(32, registering ? 10 : 20).toString("base64url");
+      if (client.type !== (registering ? "webauthn.create" : "webauthn.get") || client.origin !== options.passkeyOrigin || client.challenge !== challenge) {
+        return error(400, "Unexpected passkey challenge.");
+      }
+      passkeyVerifications++;
+      if (registering) {
+        const publicKey = response.response.publicKey;
+        if (!publicKey) return error(400, "Missing registered passkey public key.");
+        const point = createPublicKey({ key: Buffer.from(publicKey, "base64url"), format: "der", type: "spki" }).export({ format: "jwk" });
+        registeredKey = Buffer.concat([Buffer.of(4), Buffer.from(point.x!, "base64url"), Buffer.from(point.y!, "base64url")]).toString("hex");
+      }
+      if (passkeyVerifications === 1) return ok({ address: contractOwner, status: "pending", credentialId: response.id });
+      identity = { address: contractOwner, credentialId: response.id, publicKey: registeredKey };
+      signedIn = true;
+      return ok({ ...identity, status: "ready" });
+    }
     if (path === "/api/auth/challenge") return body?.address === owner ? ok({ challengeId: "fixture-id", message: challenge }) : error(400, "Invalid wallet.");
     if (path === "/api/auth/verify") {
       if (body?.address !== owner || body.challengeId !== "fixture-id" || body.signature !== signature) return error(400, "Invalid signature.");
       signedIn = true;
+      identity = { address: owner };
       return ok({ address: owner });
     }
     if (path === "/api/auth/logout") { signedIn = false; return ok({}); }
-    if (!signedIn) return error(401, "Connect your wallet.");
+    if (!signedIn) return error(401, "Sign in with your owner wallet.", "UNAUTHORIZED");
+    if (path === "/api/owner/telegram/pair") {
+      if (options.failFirstPair && !failedPair) { failedPair = true; return error(503, "Connection interrupted. Try again."); }
+      return body?.code === options.telegramCode ? ok({ linked: true }) : error(400, "Invalid pairing code.");
+    }
+    if (path === "/api/owner/telegram/unlink") return ok({ linked: false });
     if (path === "/api/owner/agents") return ok(Array.from(vaults.values(), (vault) => vault.agent));
+    if (path === "/api/owner/bridge/routes" && options.bridge) return ok({ routes: [options.bridge.route] });
 
     const id = path.split("/")[4];
     const vault = vaults.get(id);
+    if (path === `/api/owner/agents/${id}/bridge-transfers` && vault && options.bridge) {
+      if (request.method() === "GET") return ok(bridge ? [bridge] : []);
+      const quote = options.bridge.quote;
+      if (body?.direction !== "withdraw" || !quote.ownerOperation) return error(400, "Unexpected bridge request.");
+      bridge = quote;
+      pending.set(quote.ownerOperation.id, { vaultId: id, body: { ...body, type: "bridge_withdraw" }, checks: 0, authEntry: quote.ownerOperation.authEntry });
+      return ok(bridge);
+    }
     if (path === `/api/owner/agents/${id}`) return vault ? ok(vault) : error(404, "Vault missing.");
     if (path === `/api/owner/agents/${id}/credentials` && vault) return ok({ apiKey: `ap_test_key_${++issueCount}` });
     if (path === "/api/owner/setup" || path === `/api/owner/agents/${id}/actions` && vault) {
       const operationId = `fixture-operation-${++operationCount}`;
       if (!body) return error(400, "Missing operation.");
+      if (body.type === "configure" && body.expectedVersion !== undefined && body.expectedVersion !== vault?.policy.version) {
+        return error(409, "The vault policy changed. Reopen the form to start from the current policy.", "POLICY_CHANGED");
+      }
+      if (identity.address === contractOwner && body.type === "fund" && body.amount === "2.25") {
+        const prepared = preparedOperation(fundingOperation(22_500_000n, id), { upgraded: true });
+        pending.set(operationId, { vaultId: id, body, checks: 0, authEntry: prepared.authEntry });
+        return ok({ ...prepared, id: operationId });
+      }
       pending.set(operationId, { vaultId: id, body, checks: 0 });
       return ok({ id: operationId, xdr: `unsigned-${operationId}` });
     }
     if (path === "/api/owner/confirm") {
       const op = pending.get(String(body?.id));
-      if (!op || body?.signedXdr !== `signed-unsigned-${body?.id}`) return error(400, "Invalid envelope.");
+      if (!op) return error(400, "Missing operation.");
+      if (op.authEntry) {
+        if (typeof body?.signedAuthEntry !== "string" || body.signedXdr) return error(400, "Expected the signed owner auth entry.");
+        const expected = xdr.SorobanAuthorizationEntry.fromXdr(op.authEntry, "base64");
+        const signed = xdr.SorobanAuthorizationEntry.fromXdr(body.signedAuthEntry, "base64");
+        if (signed.credentials.type !== "sorobanCredentialsAddressV2" || signed.credentials.value.signature.type !== "scvMap" ||
+            signed.rootInvocation.toXdr("base64") !== expected.rootInvocation.toXdr("base64")) return error(400, "Unexpected signed authorization.");
+      } else if (body?.signedXdr !== `signed-unsigned-${body?.id}`) return error(400, "Invalid envelope.");
       if (options.failFirstConfirm && !failed) { failed = true; return error(503, "Connection interrupted. Try again."); }
       if (op.body.type === "fund" && op.checks++ === 0) return ok({ status: "pending" });
+      if (op.body.type === "bridge_withdraw" && bridge) {
+        bridge = { ...bridge, status: "awaiting_attestation", sourceTransactionHash: stellarHash };
+        return ok({ status: "confirmed", vaultId: op.vaultId });
+      }
       if (op.vaultId) {
         const existing = vaults.get(op.vaultId)!;
         if (["configure", "pause", "revoke"].includes(String(op.body.type))) vaults.delete(op.vaultId);
@@ -103,8 +204,16 @@ export async function startFixture(page: Page, options: { mainnet?: boolean; emp
     }
     return error(404, "Not found.");
   });
-  await page.goto("/workspace");
-  return { records };
+  const query = options.telegramCode ? `?telegram=${encodeURIComponent(options.telegramCode)}` : "";
+  await page.goto(`${options.passkeyOrigin ?? ""}/workspace${query}`);
+  return {
+    records,
+    expireSession: () => { signedIn = false; },
+    updatePolicy: (changes: Partial<VaultDetail["policy"]>) => {
+      const existing = vaults.get(vaultId)!;
+      vaults.set(vaultId, { ...existing, policy: { ...existing.policy, ...changes } });
+    },
+  };
 }
 
 function applyAction(vault: VaultDetail, body: Record<string, unknown>) {

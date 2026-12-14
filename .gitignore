@@ -8,3 +8,13 @@ next-env.d.ts
 coverage/
 playwright-report/
 test-results/
+.vercel/
+*.pem
+*.key
+*.p12
+*.pfx
+*keystore*
+*.db
+*.sqlite
+*.sqlite3
+.vercel

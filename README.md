@@ -2,6 +2,16 @@
 
 Give each software agent a USDC vault with its own spending policy. In the workspace, you can fund a vault, set limits, issue a key to an agent, and trace a payment from its GenLayer verdict to its Stellar receipt. The hosted workspace uses Circle USDC on Stellar Testnet. [Open the workspace](https://stellar-policy-pay.vercel.app/workspace) · [Read the documentation](https://stellar-policy-pay.vercel.app/docs)
 
+## Changes made for Stellar Hacks: Full Orbit
+
+The local Full Orbit build adds passkey registration, fee-sponsored Stellar vault actions, Telegram pairing, and CCTP funding and withdrawal views. Passkey-owned vaults display the daily USDC limit and today’s spend. The payment history shows when an x402 request is awaiting merchant settlement.
+
+- Open the workspace from the bot’s private chat. The browser completes WebAuthn on the configured app origin. Confirm the pairing to make `/vault` and `/activity` available in Telegram.
+- Review the chain, amount, destination, Circle fee, and estimated delivery before signing a CCTP transfer. EVM wallets can send directly. The source wallet shows network fees before signing, and a compatible wallet can request configured sponsorship. Other route families can use the prepared deposit and return a source transaction ID for tracking.
+- Confirm withdrawals with the passkey. The workspace shows a source transaction, the Circle attestation and mint stages, and an explorer link after receipt verification.
+
+The linked hosted workspace demonstrates the public baseline. Full Orbit work in this checkout has local test evidence. Record the applicable commits, deployed contract IDs, verified route receipts, and demo links with the submission. [Full Orbit rules](https://dorahacks.io/hackathon/stellar-hacks-full-orbit/rules)
+
 ## Why the workspace exists
 
 Stellar already gives agents a way to pay for APIs through x402. An owner still needs to control what a given agent can spend. A model can infer the wrong amount or follow a misleading instruction, and a wallet signing key gives it the authority to act on that output. The workspace keeps the owner’s key in the connected Stellar wallet and gives the agent a separate, one-vault request credential. [Stellar x402 announcement](https://stellar.org/blog/foundation-news/x402-on-stellar) · [Why agent spending needs a policy](https://stellar-policy-pay.vercel.app/docs#why-policy)
@@ -78,6 +88,18 @@ curl --fail-with-body --silent --show-error http://localhost:3000/api/config
 ```
 
 Use the same frontend origin in your browser and in `SPP_APP_ORIGIN`, including scheme, host, and port. For a Vercel deployment, set `BACKEND_URL` in the frontend's environment to the hosted backend URL and set the backend's `SPP_APP_ORIGIN` to the public frontend origin. Verify the deployed `/api/config` before testing a wallet sign-in. [Example environment](.env.example) · [Hosted network configuration](https://stellar-policy-pay.vercel.app/api/config)
+
+For per-client rate limits through the Vercel frontend, set the server-only `BACKEND_PROXY_TOKEN` to the same 32–128 character base64url secret as `SPP_FRONTEND_PROXY_TOKEN` on the HTTPS backend. Leave it unset for local development.
+
+### How to run the local Full Orbit checks
+
+Install dependencies and the Playwright Chromium browser, then run the workspace demo against local fixtures.
+
+```sh
+npm run test:e2e -- tests/e2e/workspace.spec.ts tests/e2e/bridge.spec.ts
+```
+
+For the interactive workspace with configured services, use `npm run dev` and open `http://localhost:3000/workspace`. Set `NEXT_PUBLIC_SPP_CCTP_PAYMASTERS` to a JSON map of CCTP domains to public EVM paymaster URLs when testing compatible wallets. Keep the app’s WebAuthn origin stable across registration and sign-in. [Backend configuration](https://github.com/Stellar-Policy-Pay/backend)
 
 ## Routes
 

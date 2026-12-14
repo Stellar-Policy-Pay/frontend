@@ -37,19 +37,31 @@ export function dateLabel(value: string) {
 }
 
 export function localDateTime(date: Date) {
+  if (Number.isNaN(date.getTime())) return "";
   const offset = date.getTimezoneOffset() * 60_000;
   return new Date(date.getTime() - offset).toISOString().slice(0, 19);
 }
 
+const reviewerWhitespace = /[\p{White_Space}\u001c-\u001f]/u;
+
 export function makePolicy(fields: PolicyFields): PolicyInput {
-  const mandate = fields.mandate.trim();
-  if (!mandate) throw new Error("Enter a spending mandate.");
-  if (mandate.length < 8 || mandate.length > 4000) throw new Error("Use 8 to 4,000 characters for the spending mandate.");
+  const text = Array.from(fields.mandate);
+  const first = text.findIndex((character) => !reviewerWhitespace.test(character));
+  if (first === -1) throw new Error("Enter a spending mandate.");
+  let end = text.length;
+  while (end > first + 1 && reviewerWhitespace.test(text[end - 1])) end--;
+  const length = end - first;
+  if (length < 8 || length > 4000) throw new Error("Use 8 to 4,000 characters for the spending mandate.");
+  const mandate = text.slice(first, end).join("");
   const perPayment = positiveAmount(fields.perPayment, "per-payment limit");
+  const daily = fields.daily === undefined ? undefined : positiveAmount(fields.daily, "daily limit");
   const weekly = positiveAmount(fields.weekly, "weekly limit");
   const lifetime = positiveAmount(fields.lifetime, "lifetime limit");
   if (amountUnits(perPayment)! > amountUnits(weekly)! || amountUnits(weekly)! > amountUnits(lifetime)!) {
     throw new Error("Set the per-payment limit at or below the weekly limit, and the weekly limit at or below the lifetime limit.");
+  }
+  if (daily !== undefined && (amountUnits(perPayment)! > amountUnits(daily)! || amountUnits(daily)! > amountUnits(weekly)!)) {
+    throw new Error("Set the per-payment limit at or below the daily limit, and the daily limit at or below the weekly limit.");
   }
   const expiry = new Date(fields.validUntil);
   if (!(expiry.getTime() > Date.now())) throw new Error("Choose a future expiry.");
@@ -58,5 +70,5 @@ export function makePolicy(fields: PolicyFields): PolicyInput {
   if (recipients.some((address) => !stellarAddress.test(address))) {
     throw new Error("Enter a valid Stellar address for each allowed recipient.");
   }
-  return { mandate, perPayment, weekly, lifetime, validUntil: expiry.toISOString(), recipients };
+  return { mandate, perPayment, ...(daily === undefined ? {} : { daily }), weekly, lifetime, validUntil: expiry.toISOString(), recipients };
 }

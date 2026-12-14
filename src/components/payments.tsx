@@ -8,6 +8,7 @@ const labels: Record<Payment["status"], string> = {
   awaiting_finality: "Awaiting verdict",
   approved: "Approved",
   executing: "Settling",
+  awaiting_settlement: "Awaiting settlement",
   settled: "Settled",
   rejected: "Rejected",
   needs_information: "Needs information",

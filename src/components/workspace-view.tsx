@@ -1,4 +1,4 @@
-import { ArrowDownToLine, ArrowLeftRight, ArrowUpRight, BookOpen, Box, ChevronRight, CircleHelp, Layers3, LogOut, Plus, ShieldCheck, Wallet } from "lucide-react";
+import { ArrowDownToLine, ArrowLeftRight, ArrowUpRight, BookOpen, Box, ChevronRight, CircleHelp, Fingerprint, Layers3, LogOut, Plus, ShieldCheck, Wallet } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -62,8 +62,9 @@ export function WorkspaceShell({ address, logout, logoutBusy, list, selected, ca
   );
 }
 
-export function Welcome({ signedIn, busy, disabled, onAction }: {
+export function Welcome({ signedIn, busy, disabled, onAction, onPasskey, passkeyPending }: {
   signedIn: boolean; busy?: string; disabled?: boolean; onAction: () => void;
+  onPasskey?: (mode: "register" | "login") => void; passkeyPending?: boolean;
 }) {
   return <>
     <section className="welcome" aria-labelledby="welcome-title">
@@ -71,11 +72,16 @@ export function Welcome({ signedIn, busy, disabled, onAction }: {
       <div className="welcome-content">
         <h1 id="welcome-title">Agent vaults</h1>
         <p>Give each agent a USDC vault with its own spending rules. Review the GenLayer verdict and track settlement on Stellar.</p>
-        <button className="button primary" type="button" disabled={disabled || Boolean(busy)} onClick={onAction}>
+        {onPasskey ? <div className="welcome-actions">
+          {passkeyPending ? null : <button className="button primary" type="button" disabled={disabled || Boolean(busy)} onClick={() => onPasskey("register")}><Fingerprint size={18} aria-hidden="true" />Create passkey</button>}
+          <button className={`button ${passkeyPending ? "primary" : "on-dark"}`} type="button" disabled={disabled || Boolean(busy)} onClick={() => onPasskey("login")}>Sign in with passkey</button>
+          <button className="button on-dark" type="button" disabled={disabled || Boolean(busy)} onClick={onAction}>Connect wallet</button>
+        </div> : <button className="button primary" type="button" disabled={disabled || Boolean(busy)} onClick={onAction}>
           {signedIn ? <Plus size={18} aria-hidden="true" /> : <Wallet size={18} aria-hidden="true" />}
           {busy || (signedIn ? "Create your first vault" : "Connect wallet")}
-        </button>
-        {signedIn ? null : <p className="wallet-note">Use Varial or Freighter on Stellar Testnet.</p>}
+        </button>}
+        {onPasskey && busy ? <p className="wallet-note" role="status">{busy}</p> : null}
+        {signedIn ? null : <p className="wallet-note">{onPasskey ? "Create a Stellar smart account with your device, or connect an existing Testnet wallet." : "Use Varial or Freighter on Stellar Testnet."}</p>}
       </div>
     </section>
     <section className="setup" aria-labelledby="setup-title">

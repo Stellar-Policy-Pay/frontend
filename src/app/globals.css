@@ -139,6 +139,17 @@ code { font-family: inherit; font-variant-numeric: tabular-nums; }
 .welcome h1 { max-width: 14ch; font-size: clamp(2.55rem, 5.6vw, 4.8rem); }
 .welcome-content > p { color: #263148; max-width: 47ch; font-size: clamp(14px, 1.5vw, 17px); line-height: 1.55; margin: 14px 0 22px; }
 .welcome-content .wallet-note { font-size: 12px; margin: 11px 0 0; }
+.welcome-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.telegram-panel { margin: 16px 0; }
+.telegram-panel > p, .telegram-panel > .button-row { margin-top: 12px; }
+.bridge-panel { margin-top: 16px; }
+.bridge-panel > .button-row, .bridge-panel > .notice, .bridge-panel > .muted { margin-top: 12px; }
+.bridge-transfers { list-style: none; padding: 0; margin: 15px 0 0; }
+.bridge-transfer { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: start; gap: 10px 24px; padding: 13px 0; border-top: 1px solid var(--line); }
+.bridge-transfer h3 { font-size: 14px; }
+.bridge-transfer-status { display: grid; gap: 5px; }
+.bridge-receipts { display: flex; gap: 11px; flex-wrap: wrap; }
+.bridge-receipts a { display: inline-flex; align-items: center; gap: 4px; color: var(--link); font-size: 12px; }
 .orbital { pointer-events: none; position: absolute; width: 543px; height: 310px; right: -134px; top: 50%; transform: translateY(-50%) rotate(-24deg); opacity: .88; z-index: -1; }
 .orbital > span { position: absolute; inset: 0; border: 1px solid #83a7ff69; border-radius: 50%; }
 .orbital > span:nth-child(2) { inset: 38px 42px; }

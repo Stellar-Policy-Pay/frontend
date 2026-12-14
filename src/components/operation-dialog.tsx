@@ -16,7 +16,7 @@ const actionLabels = {
   credentials: "Vault API key",
 };
 
-function Modal({ title, busy, onClose, children }: { title: string; busy: boolean; onClose: () => void; children: ReactNode }) {
+export function Modal({ title, busy, onClose, children }: { title: string; busy: boolean; onClose: () => void; children: ReactNode }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const element = dialog.current;
@@ -40,29 +40,38 @@ function Modal({ title, busy, onClose, children }: { title: string; busy: boolea
 
 const caps = [
   { name: "perPayment", label: "Per-payment limit", initial: "5" },
+  { name: "daily", label: "Daily limit", initial: "10" },
   { name: "weekly", label: "Weekly limit", initial: "25" },
   { name: "lifetime", label: "Lifetime limit", initial: "100" },
 ] as const;
 
-function PolicyFields({ policy, create }: { policy?: Policy; create: boolean }) {
+function PolicyFields({ policy, create, daily }: { policy?: Policy; create: boolean; daily: boolean }) {
   const expires = new Date(policy?.validUntil ?? Date.now() + 30 * 86_400_000);
   return <>
     {create ? <label>Agent name<input name="name" maxLength={80} placeholder="e.g. Weather researcher" required /></label> : null}
-    <label>Spending mandate<textarea name="mandate" defaultValue={policy?.mandate} rows={3} required minLength={8} maxLength={4000} placeholder="e.g. Pay for weather APIs for the daily forecast report." /></label>
+    <label>Spending mandate<textarea name="mandate" defaultValue={policy?.mandate} rows={3} required placeholder="e.g. Pay for weather APIs for the daily forecast report." /></label>
     <div className="limit-fields">
-      {caps.map(({ name, label, initial }) => <label key={name}>{label} <span className="muted">(USDC)</span><input name={name} inputMode="decimal" maxLength={40} defaultValue={policy?.[name] ?? initial} required /></label>)}
+      {caps.filter(({ name }) => daily || name !== "daily").map(({ name, label, initial }) => <label key={name}>{label} <span className="muted">(USDC)</span><input name={name} inputMode="decimal" maxLength={40} defaultValue={policy?.[name] ?? (name === "daily" ? policy?.weekly : undefined) ?? initial} required /></label>)}
     </div>
+    {daily ? <p className="field-hint">Daily spend resets at 00:00 UTC.</p> : null}
     <label>Policy expiry <span className="muted">(local time)</span><input name="validUntil" type="datetime-local" step="1" defaultValue={localDateTime(expires)} required /></label>
     <label>Allowed recipients<textarea name="recipients" defaultValue={policy?.recipients.join("\n")} rows={2} required placeholder="One Stellar G… or C… address per line" maxLength={3700} aria-describedby="recipient-help" /></label>
     <p id="recipient-help" className="field-hint">Between 1 and 64 addresses. Only these recipients can be paid.</p>
   </>;
 }
 
-function inputFor(kind: Exclude<DialogKind, "credentials">, data: FormData, detail?: VaultDetail): OperationInput {
+function inputFor(kind: Exclude<DialogKind, "credentials">, data: FormData, detail?: VaultDetail, draft?: Policy): OperationInput {
   const value = (key: string) => String(data.get(key) ?? "");
   if (kind === "create" || kind === "configure") {
-    const policy = makePolicy({ mandate: value("mandate"), perPayment: value("perPayment"), weekly: value("weekly"), lifetime: value("lifetime"), validUntil: value("validUntil"), recipients: value("recipients") });
-    if (kind === "configure") return { type: "configure", ...policy };
+    const daily = data.has("daily") ? value("daily") : undefined;
+    const policy = makePolicy({ mandate: value("mandate"), perPayment: value("perPayment"), daily, weekly: value("weekly"), lifetime: value("lifetime"), validUntil: value("validUntil"), recipients: value("recipients") });
+    if (kind === "configure") {
+      const expectedVersion = Number(draft?.version);
+      if (!Number.isInteger(expectedVersion) || expectedVersion < 1 || expectedVersion > 0xffffffff) {
+        throw new Error("Close this draft and refresh the vault to get the current policy version.");
+      }
+      return { type: "configure", expectedVersion, ...policy };
+    }
     const name = value("name").trim();
     if (!name) throw new Error("Enter an agent name.");
     return { name, ...policy };
@@ -77,13 +86,15 @@ function inputFor(kind: Exclude<DialogKind, "credentials">, data: FormData, deta
   return { type: kind };
 }
 
-function OperationFields({ kind, detail, resuming }: { kind: Exclude<DialogKind, "credentials">; detail?: VaultDetail; resuming: boolean }) {
+function OperationFields({ kind, detail, draft, resuming, passkey }: {
+  kind: Exclude<DialogKind, "credentials">; detail?: VaultDetail; draft?: Policy; resuming: boolean; passkey: boolean;
+}) {
   if (kind === "create" || kind === "configure") return <>
     {resuming ? <p className="dialog-copy">Signing this policy reopens the vault for the agent to request payments.</p> : null}
-    <PolicyFields policy={kind === "configure" ? detail?.policy : undefined} create={kind === "create"} />
+    <PolicyFields policy={draft} create={kind === "create"} daily={kind === "create" ? passkey : draft?.daily !== undefined} />
   </>;
   if (kind === "fund" || kind === "withdraw") return <>
-    <p className="dialog-copy">{kind === "fund" ? "Transfer test USDC from your signed-in wallet to this vault." : `Return USDC to your signed-in wallet. Vault balance is ${formatAmount(detail?.balance ?? "0")} USDC.`}</p>
+    <p className="dialog-copy">{kind === "fund" ? `Transfer test USDC from your ${passkey ? "smart account" : "signed-in wallet"} to this vault.` : `Return USDC to your ${passkey ? "smart account" : "signed-in wallet"}. Vault balance is ${formatAmount(detail?.balance ?? "0")} USDC.`}</p>
     <label>Amount (USDC)<input name="amount" inputMode="decimal" maxLength={40} placeholder="0.00" required /></label>
   </>;
   const revoking = kind === "revoke";
@@ -93,10 +104,12 @@ function OperationFields({ kind, detail, resuming }: { kind: Exclude<DialogKind,
   </>;
 }
 
-export function OperationDialog({ kind, detail, busy, onSubmit, onClose }: {
+export function OperationDialog({ kind, detail, busy, onSubmit, onClose, passkey = false }: {
   kind: Exclude<DialogKind, "credentials">; detail?: VaultDetail; busy: string; onSubmit: (input: OperationInput) => Promise<void>; onClose: () => void;
+  passkey?: boolean;
 }) {
   const [error, setError] = useState("");
+  const [draft] = useState(() => kind === "configure" ? detail?.policy : undefined);
   const status = detail?.agent.status;
   const reopening = kind === "configure" && (status === "paused" || status === "revoked");
   const title = reopening ? (status === "revoked" ? "Reactivate with policy" : "Resume with policy") : actionLabels[kind];
@@ -105,17 +118,17 @@ export function OperationDialog({ kind, detail, busy, onSubmit, onClose }: {
     if (busy) return;
     setError("");
     try {
-      await onSubmit(inputFor(kind, new FormData(event.currentTarget), detail));
+      await onSubmit(inputFor(kind, new FormData(event.currentTarget), detail, draft));
     } catch (failure) {
       setError(messageFrom(failure));
     }
   }
   return <Modal title={title} busy={Boolean(busy)} onClose={onClose}>
     <form onSubmit={submit}>
-      <fieldset className="dialog-fields" disabled={Boolean(busy)}><OperationFields kind={kind} detail={detail} resuming={reopening} /></fieldset>
+      <fieldset className="dialog-fields" disabled={Boolean(busy)}><OperationFields kind={kind} detail={detail} draft={draft} resuming={reopening} passkey={passkey} /></fieldset>
       {error ? <p className="form-error" role="alert">{error}</p> : null}
       <footer className="dialog-footer"><button type="button" className="button secondary" disabled={Boolean(busy)} onClick={onClose}>Cancel</button>
-        <button type="submit" className={`button ${kind === "revoke" ? "danger-button" : "primary"}`} disabled={Boolean(busy)}>{busy || "Sign transaction"}</button>
+        <button type="submit" className={`button ${kind === "revoke" ? "danger-button" : "primary"}`} disabled={Boolean(busy)}>{busy || (passkey ? "Sign with passkey" : "Sign transaction")}</button>
       </footer>
     </form>
   </Modal>;

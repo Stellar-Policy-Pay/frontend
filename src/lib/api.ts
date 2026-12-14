@@ -1,9 +1,25 @@
+import type {
+  AuthenticationResponseJSON, PublicKeyCredentialCreationOptionsJSON,
+  PublicKeyCredentialRequestOptionsJSON, RegistrationResponseJSON,
+} from "@simplewebauthn/browser";
+import type { BridgeRequest, BridgeRoute, BridgeTransfer } from "./bridge";
+
+export type PasskeyConfig = {
+  rpId: string;
+  rpName: string;
+  walletWasmHash: string;
+  webauthnVerifierAddress: string;
+  deployerAddress: string;
+};
+
 export type NetworkConfig = {
   network: "stellar:testnet";
   networkPassphrase: string;
   rpcUrl: string;
   usdcIssuer: string;
   usdcContract: string;
+  executor?: string;
+  fullOrbit?: { passkeys?: PasskeyConfig; bridge?: boolean; telegramBot?: string; x402?: boolean };
 };
 
 export const testnetPassphrase = "Test SDF Network ; September 2015";
@@ -13,14 +29,15 @@ export type VaultSummary = { vaultId: string; name: string; status: VaultStatus 
 export type PolicyInput = {
   mandate: string;
   perPayment: string;
+  daily?: string;
   weekly: string;
   lifetime: string;
   validUntil: string;
   recipients: string[];
 };
-export type Policy = PolicyInput & { version: string | number };
+export type Policy = PolicyInput & { version: string | number; textAvailable?: boolean; synchronized?: boolean };
 
-export type PaymentStatus = "queued" | "evaluating" | "awaiting_finality" | "approved" | "executing" | "settled" | "rejected" | "needs_information" | "expired" | "failed" | "verification_failed";
+export type PaymentStatus = "queued" | "evaluating" | "awaiting_finality" | "approved" | "executing" | "awaiting_settlement" | "settled" | "rejected" | "needs_information" | "expired" | "failed" | "verification_failed";
 export type Verdict = "approved" | "rejected" | "needs_information";
 export type Payment = {
   id: string;
@@ -41,18 +58,22 @@ export type VaultDetail = {
   agent: VaultSummary;
   policy: Policy;
   balance: string;
+  dailySpent?: string;
   weeklySpent: string;
   totalSpent: string;
   payments: Payment[];
 };
 export type VaultAction =
   | { type: "fund" | "withdraw"; amount: string }
-  | { type: "configure" } & PolicyInput
+  | { type: "configure"; expectedVersion?: number } & PolicyInput
   | { type: "pause" | "revoke" }
   | { type: "rotate_executor"; executor: string };
-type Prepared = { id: string; xdr: string };
-export type SignedOperation = { id: string; signedXdr: string };
+export type PreparedOperation = { id: string; xdr: string; authEntry?: string };
+export type SignedOperation = { id: string } & ({ signedXdr: string } | { signedAuthEntry: string });
 export type Confirmation = { status: "pending" | "confirmed"; vaultId?: string; transactionHash?: string };
+export type OwnerSession = { address: string; credentialId?: string; publicKey?: string };
+type PasskeyOptions<Options> = { id: string; options: Options };
+type PasskeyVerification = OwnerSession & { status: "ready" | "pending"; credentialId: string };
 
 export class ApiError extends Error {
   constructor(public readonly status: number, public readonly code: string, message: string) {
@@ -82,10 +103,10 @@ async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
     payload?.error?.message ?? "The workspace server could not complete this request.");
 }
 
-function post<T>(path: string, body?: unknown) {
+function post<T>(path: string, body?: unknown, expectedOwner?: string) {
   return api<T>(path, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...(expectedOwner ? { "x-spp-expected-owner": expectedOwner } : {}) },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
 }
@@ -94,16 +115,31 @@ function ownerPath(vaultId: string) {
   return `/owner/agents/${encodeURIComponent(vaultId)}`;
 }
 
+function bridgePath(vaultId: string, id?: string) {
+  return `${ownerPath(vaultId)}/bridge-transfers${id ? `/${encodeURIComponent(id)}` : ""}`;
+}
+
 export const ownerApi = {
   config: (signal?: AbortSignal) => api<NetworkConfig>("/config", { signal }),
-  session: (signal?: AbortSignal) => api<{ address: string }>("/auth/session", { signal }),
+  session: (signal?: AbortSignal) => api<OwnerSession>("/auth/session", { signal }),
   challenge: (address: string) => post<{ challengeId: string; message: string }>("/auth/challenge", { address }),
   verify: (address: string, challengeId: string, signature: string) => post<{ address: string }>("/auth/verify", { address, challengeId, signature }),
+  passkeyRegistrationOptions: () => post<PasskeyOptions<PublicKeyCredentialCreationOptionsJSON>>("/auth/passkey/options", { mode: "register" }),
+  passkeyLoginOptions: () => post<PasskeyOptions<PublicKeyCredentialRequestOptionsJSON>>("/auth/passkey/options", { mode: "login" }),
+  verifyPasskey: (id: string, response: RegistrationResponseJSON | AuthenticationResponseJSON) => post<PasskeyVerification>("/auth/passkey/verify", { id, response }),
   logout: () => post<unknown>("/auth/logout"),
+  pairTelegram: (code: string, expectedOwner?: string) => post<{ linked: true }>("/owner/telegram/pair", { code }, expectedOwner),
+  unlinkTelegram: (expectedOwner?: string) => post<{ linked: false }>("/owner/telegram/unlink", {}, expectedOwner),
   vaults: (signal?: AbortSignal) => api<VaultSummary[]>("/owner/agents", { signal }),
   detail: (vaultId: string, signal?: AbortSignal) => api<VaultDetail>(ownerPath(vaultId), { signal }),
-  create: (values: PolicyInput & { name: string }) => post<Prepared>("/owner/setup", values),
-  action: (vaultId: string, values: VaultAction) => post<Prepared>(`${ownerPath(vaultId)}/actions`, values),
+  create: (values: PolicyInput & { name: string }, expectedOwner?: string) => post<PreparedOperation>("/owner/setup", values, expectedOwner),
+  action: (vaultId: string, values: VaultAction) => post<PreparedOperation>(`${ownerPath(vaultId)}/actions`, values),
   confirm: (signed: SignedOperation) => post<Confirmation>("/owner/confirm", signed),
   credentials: (vaultId: string) => post<{ apiKey: string }>(`${ownerPath(vaultId)}/credentials`),
+  bridgeRoutes: (signal?: AbortSignal) => api<{ routes: BridgeRoute[] }>("/owner/bridge/routes", { signal }),
+  bridgeTransfers: (vaultId: string, signal?: AbortSignal) => api<BridgeTransfer[]>(bridgePath(vaultId), { signal }),
+  bridgeTransfer: (vaultId: string, id: string, signal?: AbortSignal) => api<BridgeTransfer>(bridgePath(vaultId, id), { signal }),
+  prepareBridge: (vaultId: string, transfer: BridgeRequest) => post<BridgeTransfer>(bridgePath(vaultId), transfer),
+  submitBridge: (vaultId: string, id: string, sourceTransactionHash: string) =>
+    post<BridgeTransfer>(`${bridgePath(vaultId, id)}/submit`, { sourceTransactionHash }),
 };

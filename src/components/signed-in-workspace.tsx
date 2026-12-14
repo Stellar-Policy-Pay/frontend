@@ -1,17 +1,23 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { ApiError, messageFrom, ownerApi, type NetworkConfig, type SignedOperation, type VaultDetail, type VaultSummary } from "../lib/api";
+import { ApiError, messageFrom, ownerApi, type NetworkConfig, type OwnerSession, type PreparedOperation, type SignedOperation, type VaultDetail, type VaultSummary } from "../lib/api";
+import type { OwnerAuthorizationIntent } from "../lib/owner-authorization";
 import { signOwnerTransaction } from "../lib/wallet";
+import { BridgePanel } from "./bridge-panel";
 import { CredentialsDialog, OperationDialog, type OperationInput } from "./operation-dialog";
+import { TelegramLink } from "./telegram-link";
 import { VaultView, type DialogKind } from "./vault-view";
 import { NetworkNotes, Welcome, WorkspaceShell } from "./workspace-view";
 
 type Notice = { tone: "success" | "error"; message: string };
+type HandleUnauthorized = (failure: unknown) => boolean;
 
 const completed = { create: "Agent vault created.", fund: "Vault funded.", withdraw: "USDC withdrawn.", configure: "Spending policy updated.", pause: "Vault paused.", revoke: "Vault spending revoked.", rotate_executor: "Executor rotated." };
 const terminalConfirmationErrors = new Set(["OWNER_TRANSACTION_FAILED", "OWNER_VERIFICATION_FAILED", "PREPARATION_EXPIRED", "SIGNED_XDR_CHANGED"]);
 type Pending = { signed: SignedOperation; completion: string; created: boolean };
 
-function useConfirmation({ onConfirmed }: { onConfirmed: (createdVaultId?: string) => void }) {
+function useConfirmation({ config, session, onConfirmed, onUnauthorized }: {
+  config: NetworkConfig; session: OwnerSession; onConfirmed: (createdVaultId?: string) => void; onUnauthorized: HandleUnauthorized;
+}) {
   const active = useRef(false);
   const [pending, setPending] = useState<Pending>();
   const [busy, setBusy] = useState("");
@@ -29,6 +35,7 @@ function useConfirmation({ onConfirmed }: { onConfirmed: (createdVaultId?: strin
       setNotice({ tone: "success", message: operation.completion });
       onConfirmed(operation.created ? result.vaultId : undefined);
     } catch (failure) {
+      if (onUnauthorized(failure)) return;
       if (failure instanceof ApiError && (terminalConfirmationErrors.has(failure.code) || [400, 403, 404, 410, 422].includes(failure.status))) {
         setPending(undefined);
         setNotice({ tone: "error", message: failure.message });
@@ -40,7 +47,7 @@ function useConfirmation({ onConfirmed }: { onConfirmed: (createdVaultId?: strin
       active.current = false;
       setBusy("");
     }
-  }, [onConfirmed]);
+  }, [onConfirmed, onUnauthorized]);
 
   const retry = useCallback(() => {
     if (active.current || !pending) return;
@@ -54,20 +61,24 @@ function useConfirmation({ onConfirmed }: { onConfirmed: (createdVaultId?: strin
     return () => window.clearTimeout(timer);
   }, [busy, pending, pollError, retry]);
 
-  async function submit(input: OperationInput, signing: { vaultId?: string; address: string; passphrase: string }, close: () => void) {
+  async function submit(prepare: () => Promise<PreparedOperation>, intent: OwnerAuthorizationIntent, completion: string, close: () => void) {
     if (active.current || pending) return;
     active.current = true;
     setNotice(undefined);
     setBusy("Preparing transaction…");
     try {
-      const prepared = "name" in input ? await ownerApi.create(input) : await ownerApi.action(signing.vaultId!, input);
-      setBusy("Confirm in your wallet…");
-      const signedXdr = await signOwnerTransaction(prepared.xdr, signing.address, signing.passphrase);
-      const created = "name" in input;
-      const operation = { signed: { id: prepared.id, signedXdr }, completion: completed[created ? "create" : input.type], created };
+      const prepared = await prepare();
+      const passkey = session.address.startsWith("C");
+      setBusy(passkey ? "Confirm with your passkey…" : "Confirm in your wallet…");
+      const signed = passkey
+        ? await (await import("../lib/passkey-signing")).signPasskeyOwnerOperation(prepared, session, config, intent)
+        : { id: prepared.id, signedXdr: await signOwnerTransaction(prepared.xdr, session.address, config.networkPassphrase) };
+      const operation = { signed, completion, created: intent.type === "setup" };
       setPending(operation);
       close();
       await confirm(operation);
+    } catch (failure) {
+      if (!onUnauthorized(failure)) throw failure;
     } finally {
       active.current = false;
       setBusy("");
@@ -77,7 +88,7 @@ function useConfirmation({ onConfirmed }: { onConfirmed: (createdVaultId?: strin
   return { pending, busy, pollError, notice, retry, submit };
 }
 
-function useVaults() {
+function useVaults(onUnauthorized: HandleUnauthorized) {
   const [list, setList] = useState<VaultSummary[]>();
   const [detail, setDetail] = useState<VaultDetail>();
   const [selected, setSelected] = useState<string>();
@@ -94,10 +105,10 @@ function useVaults() {
       setList(value);
       setSelected((current) => current ?? value[0]?.vaultId);
     }, (failure) => {
-      if (!load.signal.aborted) { setListError(messageFrom(failure)); setRefreshing(false); }
+      if (!load.signal.aborted && !onUnauthorized(failure)) { setListError(messageFrom(failure)); setRefreshing(false); }
     });
     return () => load.abort();
-  }, [revision]);
+  }, [onUnauthorized, revision]);
 
   useEffect(() => {
     if (!vaultId) return;
@@ -110,7 +121,7 @@ function useVaults() {
           if (!load.signal.aborted) { setDetail(value); setDetailError(""); }
         }
       } catch (failure) {
-        if (!load.signal.aborted) setDetailError(messageFrom(failure));
+        if (!load.signal.aborted && !onUnauthorized(failure)) setDetailError(messageFrom(failure));
       } finally {
         if (!load.signal.aborted) {
           setRefreshing(false);
@@ -120,7 +131,7 @@ function useVaults() {
     }
     void loadVault(vaultId, true);
     return () => { window.clearTimeout(timer); load.abort(); };
-  }, [vaultId, revision]);
+  }, [onUnauthorized, revision, vaultId]);
 
   const refresh = useCallback((createdVaultId?: string) => {
     if (createdVaultId) setSelected(createdVaultId);
@@ -135,18 +146,41 @@ function useVaults() {
   };
 }
 
-export function SignedInWorkspace({ address, config, logout, logoutBusy, alert }: {
-  address: string; config: NetworkConfig; logout: () => void; logoutBusy: boolean; alert: ReactNode;
+export function SignedInWorkspace({ session, config, logout, logoutBusy, alert, telegramCode, dismissTelegram, onSessionLost }: {
+  session: OwnerSession; config: NetworkConfig; logout: () => void; logoutBusy: boolean; alert: ReactNode;
+  telegramCode?: string; dismissTelegram: () => void; onSessionLost: (session: OwnerSession, notice: string) => void;
 }) {
-  const vaults = useVaults();
+  const onUnauthorized = useCallback((failure: unknown) => {
+    if (!(failure instanceof ApiError && failure.status === 401)) return false;
+    if (failure.code === "UNAUTHORIZED") onSessionLost(session, "Your session expired. Sign in again.");
+    else if (failure.code === "OWNER_SESSION_CHANGED") onSessionLost(session, "Your owner session changed. Sign in again.");
+    else return false;
+    return true;
+  }, [onSessionLost, session]);
+  const vaults = useVaults(onUnauthorized);
   const [dialog, setDialog] = useState<DialogKind>();
-  const operation = useConfirmation({ onConfirmed: vaults.refresh });
+  const operation = useConfirmation({ config, session, onConfirmed: vaults.refresh, onUnauthorized });
   const locked = Boolean(operation.busy || operation.pending || logoutBusy);
   const close = () => setDialog(undefined);
+  const passkey = Boolean(config.fullOrbit?.passkeys && session.address.startsWith("C"));
 
-  return <WorkspaceShell address={address} logout={logout} logoutBusy={logoutBusy || Boolean(operation.busy)}
+  async function submit(input: OperationInput) {
+    if ("name" in input) return operation.submit(() => ownerApi.create(input, session.address), { type: "setup", policy: input }, completed.create, close);
+    const id = vaults.vaultId;
+    if (!id) throw new Error("Choose a vault for this action.");
+    try {
+      await operation.submit(() => ownerApi.action(id, input), { ...input, vaultId: id }, completed[input.type], close);
+    } catch (failure) {
+      if (failure instanceof ApiError && failure.code === "POLICY_CHANGED") vaults.refresh();
+      throw failure;
+    }
+  }
+
+  return <WorkspaceShell address={session.address} logout={logout} logoutBusy={logoutBusy || Boolean(operation.busy)}
     list={vaults.list} selected={vaults.vaultId} canCreate={Boolean(vaults.list?.length)} createDisabled={locked} create={() => setDialog("create")} select={vaults.select}>
     {alert}
+    {config.fullOrbit?.telegramBot ? <TelegramLink bot={config.fullOrbit.telegramBot} code={telegramCode} owner={session.address}
+      dismiss={dismissTelegram} onUnauthorized={onUnauthorized} /> : null}
     {operation.notice ? <p className={`notice ${operation.notice.tone}`} role={operation.notice.tone === "error" ? "alert" : "status"}>{operation.notice.message}</p> : null}
     {operation.pending ? <div className="notice pending" role="status">
       <div><strong>Stellar confirmation pending</strong><p>{operation.pollError || "Checking the signed transaction on Stellar."}</p></div>
@@ -156,9 +190,13 @@ export function SignedInWorkspace({ address, config, logout, logoutBusy, alert }
     {vaults.detail ? <VaultView detail={vaults.detail} onAction={setDialog} locked={locked} onRefresh={vaults.refreshVisible} refreshing={vaults.refreshing} />
       : vaults.list?.length === 0 ? <Welcome signedIn onAction={() => setDialog("create")} disabled={locked} />
       : <div className="loading-view"><h1>Agent vaults</h1>{vaults.error ? null : <p role="status">Loading {vaults.vaultId ? "vault" : "your vaults"}…</p>}</div>}
+    {vaults.detail?.policy.daily && passkey && config.fullOrbit?.bridge ? <BridgePanel key={vaults.detail.agent.vaultId}
+      vaultId={vaults.detail.agent.vaultId} balance={vaults.detail.balance} revoked={vaults.detail.agent.status === "revoked"}
+      locked={locked} ownerBusy={operation.busy} onSettled={vaults.refresh}
+      sign={(prepared, intent, closeDialog) => operation.submit(async () => prepared, intent, "Stellar withdrawal confirmed. Circle will relay the USDC to your destination.", closeDialog)} /> : null}
     <NetworkNotes config={config} />
     {dialog === "credentials" && vaults.detail ? <CredentialsDialog vaultId={vaults.detail.agent.vaultId} onClose={close} /> : null}
     {dialog && dialog !== "credentials" ? <OperationDialog kind={dialog} detail={vaults.detail} busy={operation.busy} onClose={close}
-      onSubmit={(input) => operation.submit(input, { vaultId: vaults.vaultId, address, passphrase: config.networkPassphrase }, close)} /> : null}
+      onSubmit={submit} passkey={passkey} /> : null}
   </WorkspaceShell>;
 }

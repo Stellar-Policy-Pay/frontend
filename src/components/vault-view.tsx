@@ -9,7 +9,7 @@ export type DialogKind = "create" | "fund" | "withdraw" | "configure" | "pause" 
 export function VaultView({ detail, onAction, onRefresh, refreshing, locked }: {
   detail: VaultDetail; onAction: (kind: DialogKind) => void; onRefresh: () => void; refreshing: boolean; locked: boolean;
 }) {
-  const { agent, policy, balance, weeklySpent, totalSpent, payments } = detail;
+  const { agent, policy, balance, dailySpent, weeklySpent, totalSpent, payments } = detail;
   const revoked = agent.status === "revoked";
   return <>
     <header className="vault-heading">
@@ -27,7 +27,11 @@ export function VaultView({ detail, onAction, onRefresh, refreshing, locked }: {
           <button className="button on-dark" type="button" disabled={locked || !amountUnits(balance)} onClick={() => onAction("withdraw")}><ArrowUpFromLine size={17} aria-hidden="true" />Withdraw</button>
         </div>
       </div>
-      <div className="balance-usage"><Usage label="Weekly spend" spent={weeklySpent} limit={policy.weekly} /><Usage label="Lifetime spend" spent={totalSpent} limit={policy.lifetime} /></div>
+      <div className="balance-usage">
+        {policy.daily !== undefined && dailySpent !== undefined ? <Usage label="Daily spend" spent={dailySpent} limit={policy.daily} /> : null}
+        <Usage label="Weekly spend" spent={weeklySpent} limit={policy.weekly} />
+        <Usage label="Lifetime spend" spent={totalSpent} limit={policy.lifetime} />
+      </div>
     </section>
     <div className="vault-panels">
       <PolicyPanel detail={detail} disabled={locked} onAction={onAction} />
@@ -68,7 +72,8 @@ function PolicyPanel({ detail, disabled, onAction }: { detail: VaultDetail; disa
       <div><h2 id="policy-title">Spending policy</h2><p>Version {policy.version}{expired ? " · Expired" : ""}</p></div>
       <button className="button secondary small" type="button" disabled={disabled} onClick={() => onAction("configure")}><PencilLine size={15} aria-hidden="true" />{editLabel}</button>
     </div>
-    <div className="mandate"><h3>Mandate</h3><p>{policy.mandate}</p></div>
+    {policy.synchronized === false ? <p className="notice pending" role="status">The on-chain policy changed. Review and save the policy in this workspace before the agent submits new payments.</p> : null}
+    <div className="mandate"><h3>Mandate</h3><p>{policy.textAvailable === false ? "Mandate text is unavailable for this on-chain version." : policy.mandate}</p></div>
     <PolicyMeta policy={policy} />
   </section>;
 }

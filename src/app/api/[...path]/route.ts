@@ -1,6 +1,8 @@
+import { isIP } from "node:net";
+
 type Context = { params: Promise<{ path: string[] }> };
 
-const requestHeaders = ["authorization", "content-length", "content-type", "cookie", "origin", "sec-fetch-site"];
+const requestHeaders = ["authorization", "content-length", "content-type", "cookie", "origin", "sec-fetch-site", "x-spp-expected-owner"];
 
 function failure(status: number, code: string, message: string) {
   return Response.json({ success: false, error: { code, message } }, {
@@ -14,14 +16,22 @@ async function proxy(request: Request, context: Context) {
   if (path.some((segment) => !/^[A-Za-z0-9_.-]+$/.test(segment) || [".", ".."].includes(segment))) {
     return failure(404, "NOT_FOUND", "This endpoint does not exist.");
   }
+  const merchant = path.join("/") === "demo/x402/data";
   const headers = new Headers();
-  for (const name of requestHeaders) {
+  for (const name of merchant ? [...requestHeaders, "payment-signature"] : requestHeaders) {
     const value = request.headers.get(name);
     if (value !== null) headers.set(name, value);
   }
   try {
     const upstream = new URL(`/api/${path.join("/")}`, process.env.BACKEND_URL ?? "http://127.0.0.1:4000");
     upstream.search = new URL(request.url).search;
+    const proxyToken = process.env.BACKEND_PROXY_TOKEN;
+    const clientIp = request.headers.get("x-vercel-forwarded-for");
+    if (process.env.VERCEL === "1" && upstream.protocol === "https:" && proxyToken && /^[A-Za-z0-9_-]{32,128}$/.test(proxyToken) &&
+        clientIp && !clientIp.includes("%") && isIP(clientIp)) {
+      headers.set("x-spp-client-ip", clientIp);
+      headers.set("x-spp-proxy-token", proxyToken);
+    }
     const init: RequestInit & { duplex: "half" } = {
       method: request.method,
       headers,
@@ -33,7 +43,9 @@ async function proxy(request: Request, context: Context) {
     };
     const response = await fetch(upstream, init);
     const forwarded = new Headers({ "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
-    for (const name of ["content-type", "retry-after", "www-authenticate"]) {
+    const responseHeaders = ["content-type", "retry-after", "www-authenticate"];
+    if (merchant) responseHeaders.push("payment-required", "payment-response");
+    for (const name of responseHeaders) {
       const value = response.headers.get(name);
       if (value !== null) forwarded.set(name, value);
     }
