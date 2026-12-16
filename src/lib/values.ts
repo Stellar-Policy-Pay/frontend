@@ -25,6 +25,13 @@ export function formatAmount(value: string) {
   return `${(integer || "0").replace(/\B(?=(\d{3})+(?!\d))/g, ",")}.${fraction.replace(/0+$/, "").padEnd(2, "0")}`;
 }
 
+export function formatUnits(units: bigint) {
+  const value = units < 0n ? 0n : units;
+  const whole = value / 10_000_000n;
+  const fraction = (value % 10_000_000n).toString().padStart(7, "0").replace(/0+$/, "");
+  return formatAmount(fraction ? `${whole}.${fraction}` : String(whole));
+}
+
 export function shorten(value: string) {
   return value.length > 15 ? `${value.slice(0, 6)}…${value.slice(-5)}` : value;
 }
@@ -67,8 +74,11 @@ export function makePolicy(fields: PolicyFields): PolicyInput {
   if (!(expiry.getTime() > Date.now())) throw new Error("Choose a future expiry.");
   const recipients = [...new Set(fields.recipients.split(/[\s,]+/).filter(Boolean))];
   if (recipients.length < 1 || recipients.length > 64) throw new Error("Enter between 1 and 64 allowed recipients.");
+  if (recipients.some((address) => /^0x[\da-f]{40}$/i.test(address))) {
+    throw new Error("EVM addresses cannot be policy recipients. Use Funding & access → Cross-chain USDC → Withdraw to another chain to send USDC to an EVM wallet.");
+  }
   if (recipients.some((address) => !stellarAddress.test(address))) {
-    throw new Error("Enter a valid Stellar address for each allowed recipient.");
+    throw new Error("Enter a valid Stellar G… or C… address for each allowed recipient. Agent payments settle on Stellar only.");
   }
   return { mandate, perPayment, ...(daily === undefined ? {} : { daily }), weekly, lifetime, validUntil: expiry.toISOString(), recipients };
 }

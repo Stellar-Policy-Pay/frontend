@@ -42,12 +42,14 @@ test("onboards with a passkey and authorizes funding and a scoped bridge withdra
   expect(confirmations[0].body).toEqual({ id: "fixture-operation-1", signedAuthEntry: expect.any(String) });
   expect(confirmations[1].body).toEqual(confirmations[0].body);
 
+  await page.getByRole("tab", { name: /Request history/ }).click();
   const pendingPayment = page.getByRole("row", { name: /Observations x402/ });
   await expect(pendingPayment.getByText("Awaiting settlement")).toBeVisible();
   await expect(pendingPayment.getByRole("link", { name: /receipt/i })).toHaveCount(0);
+  await page.getByRole("tab", { name: "Funding & access" }).click();
   await page.getByRole("button", { name: "Withdraw to another chain" }).click();
   const withdrawal = page.getByRole("dialog", { name: "Withdraw to another chain" });
-  await withdrawal.getByLabel("Recipient address").fill(bridgeRecipient);
+  await withdrawal.getByLabel("Recipient EVM wallet address").fill(bridgeRecipient);
   await withdrawal.getByLabel("Amount (USDC)").fill(quote.amount);
   await withdrawal.getByRole("button", { name: "Review transfer" }).click();
   await expect(withdrawal.getByText("1.249 USDC")).toBeVisible();
@@ -93,6 +95,7 @@ test("signs SEP-53 login and inspects GenLayer and Stellar evidence", async ({ p
   const signed = await page.evaluate(() => Reflect.get(window, "agentPayWalletEvents").find((event: { type: string }) => event.type === "SUBMIT_BLOB"));
   expect(signed).toMatchObject({ blob: challenge, accountToSign: owner, networkPassphrase: "Test SDF Network ; September 2015" });
 
+  await page.getByRole("tab", { name: /Request history/ }).click();
   const paid = page.getByRole("row", { name: /Weather API/ });
   await paid.getByText("Approved", { exact: true }).click();
   await expect(paid.getByText(genlayerHash)).toBeVisible();
@@ -129,10 +132,12 @@ test("opens a second vault and keeps policy and key controls scoped to the selec
   await create.getByLabel("Allowed recipients").fill(receiver);
   await create.getByRole("button", { name: "Sign transaction" }).click();
   await expect(page.getByRole("heading", { name: "Field data buyer" })).toBeVisible();
+  await page.getByRole("tab", { name: /Request history/ }).click();
   await expect(page.getByText("No payment requests for this vault yet.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Field data buyer" })).toHaveAttribute("aria-current", "true");
   expect(records.find(({ path }) => path === "/api/owner/setup")?.body?.mandate).toBe(mandate);
 
+  await page.getByRole("tab", { name: "Funding & access" }).click();
   await page.getByRole("button", { name: "Issue or rotate key" }).click();
   const credentials = page.getByRole("dialog", { name: "Vault API key" });
   await credentials.getByRole("button", { name: "Issue new key" }).click();
@@ -149,11 +154,13 @@ test("opens a second vault and keeps policy and key controls scoped to the selec
 
   await page.getByRole("button", { name: "Forecast researcher" }).click();
   await expect(page.getByRole("heading", { name: "Forecast researcher" })).toBeVisible();
+  await page.getByRole("tab", { name: "Policy" }).click();
   await expect(page.getByText("Buy weather data for the daily forecast.")).toBeVisible();
 });
 
 test("keeps an open policy draft tied to the reviewed version and shows when the mandate needs to be restored", async ({ page }) => {
   const { records, updatePolicy } = await startFixture(page, { signedIn: true });
+  await page.getByRole("tab", { name: "Policy" }).click();
   const edit = page.getByRole("button", { name: "Edit policy" });
   await edit.click();
   const draft = page.getByRole("dialog", { name: "Edit spending policy" });
@@ -201,20 +208,24 @@ test("recovers a signed funding request and supports withdraw, pause, resume, an
 
   await page.getByRole("button", { name: "Pause", exact: true }).click();
   await page.getByRole("button", { name: "Sign transaction" }).click();
+  await page.getByRole("tab", { name: "Policy" }).click();
   await expect(page.getByRole("button", { name: "Resume with policy" })).toBeVisible();
   await page.getByRole("button", { name: "Resume with policy" }).click();
   await page.getByLabel("Spending mandate").fill("Buy regional weather data only.");
   await page.getByRole("button", { name: "Sign transaction" }).click();
   await expect(page.getByText("Buy regional weather data only.")).toBeVisible();
 
+  await page.getByRole("tab", { name: "Funding & access" }).click();
   await page.getByRole("button", { name: "Revoke", exact: true }).click();
   await page.getByRole("checkbox", { name: "Revoke agent spending for this vault" }).check();
   await page.getByRole("button", { name: "Sign transaction" }).click();
   await expect(page.getByText("Vault spending is revoked.", { exact: false })).toBeVisible();
   await expect(page.getByRole("button", { name: "Issue or rotate key" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Withdraw" })).toBeEnabled();
+  await page.getByRole("tab", { name: "Policy" }).click();
   await page.getByRole("button", { name: "Reactivate with policy" }).click();
   await page.getByRole("button", { name: "Sign transaction" }).click();
+  await page.getByRole("tab", { name: "Funding & access" }).click();
   await expect(page.getByRole("button", { name: "Issue or rotate key" })).toBeEnabled();
 });
 

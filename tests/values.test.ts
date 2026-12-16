@@ -21,7 +21,9 @@ it("translates user input to the owner API while preserving mandate text", () =>
   expect(() => makePolicy({ ...value, weekly: "0" })).toThrow("Enter a positive weekly limit");
   expect(() => makePolicy({ ...value, weekly: "922337203685.4775808" })).toThrow("exceeds Stellar’s USDC limit");
   expect(() => makePolicy({ ...value, validUntil: "2000-01-01T01:00" })).toThrow("Choose a future expiry.");
-  expect(() => makePolicy({ ...value, recipients: "invalid" })).toThrow("Enter a valid Stellar address");
+  expect(() => makePolicy({ ...value, recipients: "invalid" })).toThrow("Enter a valid Stellar G… or C… address");
+  expect(() => makePolicy({ ...value, recipients: "0x3610a353F24A5f6c48Ba8e2B86b594711f77726b" }))
+    .toThrow("EVM addresses cannot be policy recipients");
   expect(() => makePolicy({ ...value, recipients: "" })).toThrow("Enter between 1 and 64 allowed recipients.");
   expect(() => makePolicy({ ...value, weekly: "21" })).toThrow("the weekly limit at or below the lifetime limit");
 });

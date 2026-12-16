@@ -109,6 +109,7 @@ export function BridgePanel({ vaultId, balance, revoked, locked, ownerBusy, onSe
     {error ? <div className="notice error" role="alert"><p>{error}</p><button type="button" className="button secondary small"
       onClick={() => { setRouteError(""); setTransferError(""); setRevision((value) => value + 1); }}>Retry bridge</button></div> : null}
     {routes.length && !deposit.length && !withdraw.length ? <p className="muted">Bridge routes are unavailable on this workspace.</p> : null}
+    {routes.length && !withdraw.length ? <p className="muted">Cross-chain withdrawals are disabled until the destination route is verified live. Funding from an external chain remains available where enabled.</p> : null}
     {transfers.length ? <ul className="bridge-transfers">{transfers.map((transfer) => <TransferProgress key={transfer.id} transfer={transfer}
       route={routes.find(({ domain }) => domain === transfer.domain)} locked={locked} onContinue={() => setDialog({ direction: transfer.direction, transferId: transfer.id })} />)}</ul> : null}
     {dialog ? <BridgeDialog direction={dialog.direction} transfer={dialogTransfer} routes={dialogRoutes} vaultId={vaultId} balance={balance}

@@ -152,9 +152,12 @@ export function BridgeDialog({ direction, vaultId, balance, routes, transfer: pr
         <label>{deposit ? "Source chain" : "Destination chain"}<select value={domain ?? ""} onChange={(event) => { setDomain(Number(event.target.value)); setAddress(""); }}>
           {routes.map((option) => <option key={option.domain} value={option.domain}>{option.label}</option>)}
         </select></label>
-        <label>{deposit ? "Source wallet address" : route?.family === "solana" ? "Recipient USDC token account" : "Recipient address"}
-          <input value={address} maxLength={128} onChange={(event) => setAddress(event.target.value)} required spellCheck={false} autoComplete="off" />
+        <label>{deposit ? "Source wallet address" : route?.family === "solana" ? "Recipient USDC token account" : route?.family === "evm" ? "Recipient EVM wallet address" : "Recipient address"}
+          <input value={address} maxLength={128} onChange={(event) => setAddress(event.target.value)} required spellCheck={false} autoComplete="off"
+            placeholder={deposit ? "Address on the source chain" : route?.family === "evm" ? "0x… 20-byte EVM wallet address" : "Address on the destination chain"}
+            aria-describedby={deposit ? undefined : "bridge-recipient-help"} />
         </label>
+        {deposit ? null : <p id="bridge-recipient-help" className="field-hint">USDC arrives on {route?.label ?? "the destination chain"} at this exact address. Do not use a Stellar G… or C… address here.</p>}
         {deposit && route?.family === "evm" ? <button className="button secondary small" type="button" onClick={() => void run("Opening EVM wallet…", async () => {
           setAddress(await (await import("../lib/bridge-wallet")).connectEvmWallet());
         })}>Connect EVM wallet</button> : null}

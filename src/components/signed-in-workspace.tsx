@@ -191,13 +191,13 @@ export function SignedInWorkspace({ session, config, logout, logoutBusy, alert, 
       <button className="button secondary small" type="button" disabled={Boolean(operation.busy)} onClick={operation.retry}>{operation.busy ? "Checking…" : "Check status"}</button>
     </div> : null}
     {vaults.error ? <div className="notice error" role="alert"><p>{vaults.error}</p><button className="button secondary small" type="button" onClick={() => vaults.refresh()}>Retry</button></div> : null}
-    {vaults.detail ? <VaultView detail={vaults.detail} onAction={setDialog} locked={locked} onRefresh={vaults.refreshVisible} refreshing={vaults.refreshing} />
+    {vaults.detail ? <VaultView detail={vaults.detail} onAction={setDialog} locked={locked} onRefresh={vaults.refreshVisible} refreshing={vaults.refreshing}
+      bridgePanel={vaults.detail.policy.daily && passkey && config.fullOrbit?.bridge ? <BridgePanel key={vaults.detail.agent.vaultId}
+        vaultId={vaults.detail.agent.vaultId} balance={vaults.detail.balance} revoked={vaults.detail.agent.status === "revoked"}
+        locked={locked} ownerBusy={operation.busy} onSettled={vaults.refresh}
+        sign={(prepared, intent, closeDialog) => operation.submit(async () => prepared, intent, "Stellar withdrawal confirmed. Circle will relay the USDC to your destination.", closeDialog)} /> : undefined} />
       : vaults.list?.length === 0 ? <Welcome signedIn onAction={() => setDialog("create")} disabled={locked} />
       : <div className="loading-view"><h1>Agent vaults</h1>{vaults.error ? null : <p role="status">Loading {vaults.vaultId ? "vault" : "your vaults"}…</p>}</div>}
-    {vaults.detail?.policy.daily && passkey && config.fullOrbit?.bridge ? <BridgePanel key={vaults.detail.agent.vaultId}
-      vaultId={vaults.detail.agent.vaultId} balance={vaults.detail.balance} revoked={vaults.detail.agent.status === "revoked"}
-      locked={locked} ownerBusy={operation.busy} onSettled={vaults.refresh}
-      sign={(prepared, intent, closeDialog) => operation.submit(async () => prepared, intent, "Stellar withdrawal confirmed. Circle will relay the USDC to your destination.", closeDialog)} /> : null}
     <NetworkNotes config={config} />
     {dialog === "credentials" && vaults.detail ? <CredentialsDialog vaultId={vaults.detail.agent.vaultId} onClose={close} /> : null}
     {dialog && dialog !== "credentials" ? <OperationDialog kind={dialog} detail={vaults.detail} busy={operation.busy} onClose={close}

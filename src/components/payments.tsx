@@ -2,7 +2,7 @@ import { ArrowUpRight, ListChecks } from "lucide-react";
 import type { Payment } from "../lib/api";
 import { dateLabel, formatAmount, shorten } from "../lib/values";
 
-const labels: Record<Payment["status"], string> = {
+export const paymentStatusLabels: Record<Payment["status"], string> = {
   queued: "Queued",
   evaluating: "Evaluating",
   awaiting_finality: "Awaiting verdict",
@@ -18,13 +18,13 @@ const labels: Record<Payment["status"], string> = {
 };
 
 export function PaymentBadge({ status }: { status: Payment["status"] }) {
-  return <span className={`badge payment-${status}`}><span aria-hidden="true" />{labels[status]}</span>;
+  return <span className={`badge payment-${status}`}><span aria-hidden="true" />{paymentStatusLabels[status]}</span>;
 }
 
 function Evidence({ payment }: { payment: Payment }) {
   if (!payment.decision && !payment.genlayerHash) return <span className="muted">—</span>;
   return <details className="payment-verdict">
-    <summary>{payment.decision ? labels[payment.decision] : "Pending"}</summary>
+    <summary>{payment.decision ? paymentStatusLabels[payment.decision] : "Pending"}</summary>
     {payment.reason ? <p>{payment.reason}</p> : null}
     {payment.genlayerHash ? <p>GenLayer transaction <code>{payment.genlayerHash}</code></p> : null}
     <p>Policy version {payment.policyVersion}</p>
