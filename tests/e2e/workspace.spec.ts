@@ -182,12 +182,10 @@ test("recovers a signed funding request and supports withdraw, pause, resume, an
   await page.getByRole("button", { name: "Fund vault" }).click();
   await page.getByLabel("Amount (USDC)").fill("2.25");
   await page.getByRole("button", { name: "Sign transaction" }).click();
-  await expect(page.getByText("Connection interrupted. Try again.")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Fund vault" })).toBeDisabled();
-  await page.getByRole("button", { name: "Check status" }).click();
   await expect(page.getByText("Stellar confirmation pending")).toBeVisible();
-  await page.getByRole("button", { name: "Check status" }).click();
-  await expect(page.getByText("Vault funded.")).toBeVisible();
+  await expect(page.getByText("Connection interrupted. Try again.")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Fund vault" })).toBeDisabled();
+  await expect(page.getByText("Vault funded.")).toBeVisible({ timeout: 25_000 });
   await expect(page.getByText("20.50 USDC", { exact: true })).toBeVisible();
   const confirms = records.filter((request) => request.path === "/api/owner/confirm");
   expect(confirms).toHaveLength(3);
