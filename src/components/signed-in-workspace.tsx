@@ -36,6 +36,10 @@ function useConfirmation({ config, session, onConfirmed, onUnauthorized }: {
       onConfirmed(operation.created ? result.vaultId : undefined);
     } catch (failure) {
       if (onUnauthorized(failure)) return;
+      if (failure instanceof ApiError && (failure.status === 503 || failure.status === 429)) {
+        setPollError("");
+        return;
+      }
       if (failure instanceof ApiError && (terminalConfirmationErrors.has(failure.code) || [400, 403, 404, 410, 422].includes(failure.status))) {
         setPending(undefined);
         setNotice({ tone: "error", message: failure.message });

@@ -4,6 +4,9 @@ type Context = { params: Promise<{ path: string[] }> };
 
 const requestHeaders = ["authorization", "content-length", "content-type", "cookie", "origin", "sec-fetch-site", "x-spp-expected-owner"];
 
+export const maxDuration = 60;
+export const dynamic = "force-dynamic";
+
 function failure(status: number, code: string, message: string) {
   return Response.json({ success: false, error: { code, message } }, {
     status,
@@ -39,7 +42,7 @@ async function proxy(request: Request, context: Context) {
       duplex: "half",
       cache: "no-store",
       redirect: "error",
-      signal: AbortSignal.any([request.signal, AbortSignal.timeout(28_000)]),
+      signal: AbortSignal.any([request.signal, AbortSignal.timeout(55_000)]),
     };
     const response = await fetch(upstream, init);
     const forwarded = new Headers({ "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
