@@ -6,7 +6,7 @@ import type { NetworkConfig, VaultSummary, VaultStatus } from "../lib/api";
 import { shorten } from "../lib/values";
 
 export function NetworkBadge() {
-  return <span className="network-badge"><span aria-hidden="true" />Stellar Testnet</span>;
+  return <span className="network-badge" aria-label="Stellar Testnet"><span aria-hidden="true" />Stellar Testnet</span>;
 }
 
 export function VaultBadge({ status }: { status: VaultStatus }) {

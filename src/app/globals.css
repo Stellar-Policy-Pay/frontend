@@ -211,12 +211,16 @@ code { font-family: inherit; font-variant-numeric: tabular-nums; }
 .usage progress::-webkit-progress-value { background: var(--accent); }
 .usage progress::-moz-progress-bar { background: var(--accent); }
 
-.vault-panels { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); align-items: start; gap: 15px; margin-top: 15px; }
+.vault-panels { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); align-items: stretch; gap: 15px; margin-top: 15px; }
 .panel { min-width: 0; border: 1px solid var(--line); border-radius: 13px; background: var(--paper); padding: clamp(15px, 2vw, 22px); }
 .section-heading { display: flex; align-items: center; gap: 9px; }
 .section-heading h2 { font-size: 20px; line-height: 1.15; }
 .section-heading p { color: var(--muted); font-size: 12px; margin: 3px 0 0; }
 .section-heading > button { margin-left: auto; }
+.funding-panel > .section-heading { margin-bottom: 13px; }
+.funding-panel > p.muted { font-size: 13px; line-height: 1.55; }
+.funding-panel > .field-hint { margin-top: 10px; line-height: 1.55; }
+.funding-panel > .text-link { margin-top: 14px; }
 .mandate { background: #1e2536; border-radius: 8px; padding: 11px 13px; margin: 15px 0 11px; }
 .mandate h3 { color: #b5c2e0; font-size: 12px; margin: 0 0 4px; }
 .mandate p { white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -301,6 +305,8 @@ code { font-family: inherit; font-variant-numeric: tabular-nums; }
   .topbar { min-height: 59px; gap: 6px; }
   .breadcrumb { font-size: 12px; }
   .topbar-actions { gap: 8px; }
+  .wallet-chip { padding-left: 8px; }
+  .wallet-chip code { font-size: 11px; }
   .wallet-chip .icon-button { width: 44px; height: 44px; }
   .wallet-chip > svg { display: none; }
   .network-badge { font-size: 11px; padding: 6px 7px; }
@@ -312,6 +318,9 @@ code { font-family: inherit; font-variant-numeric: tabular-nums; }
 
 @media (max-width: 500px) {
   .breadcrumb span, .breadcrumb svg { display: none; }
+  .topbar-actions { gap: 5px; }
+  .network-badge { width: 28px; padding: 7px 0; gap: 0; justify-content: center; font-size: 0; }
+  .wallet-chip { padding-left: 7px; }
   .welcome { min-height: 302px; }
   .orbital { right: -315px; opacity: .3; }
   .setup-steps, .balance-panel { grid-template-columns: 1fr; }

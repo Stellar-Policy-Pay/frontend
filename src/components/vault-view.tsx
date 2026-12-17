@@ -53,7 +53,7 @@ export function VaultView({ detail, onAction, onRefresh, refreshing, locked, bri
         </section>
         <div className="vault-panels funding-panels">
           <AccessPanel status={agent.status} locked={locked} onAction={onAction} />
-          <section className="panel" aria-labelledby="funding-title">
+          <section className="panel funding-panel" aria-labelledby="funding-title">
             <div className="section-heading"><span className="section-icon"><Wallet size={20} aria-hidden="true" /></span>
               <div><h2 id="funding-title">Funding & withdrawal</h2><p>Stellar transfers and Circle CCTP routes</p></div>
             </div>
