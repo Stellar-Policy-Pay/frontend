@@ -2,6 +2,8 @@ import { ArrowUpRight, ListChecks } from "lucide-react";
 import type { Payment } from "../lib/api";
 import { dateLabel, formatAmount, shorten } from "../lib/values";
 
+const stellarTransactionExplorer = "https://stellar.expert/explorer/testnet/tx";
+
 export const paymentStatusLabels: Record<Payment["status"], string> = {
   queued: "Queued",
   evaluating: "Evaluating",
@@ -35,8 +37,10 @@ function Evidence({ payment }: { payment: Payment }) {
 function PaymentRow({ payment }: { payment: Payment }) {
   const isSettled = payment.status === "settled";
   const linkLabel = isSettled ? "Receipt" : "Transaction";
-  const explorer = payment.explorerUrl ?? payment.sourceExplorerUrl;
+  const explorer = payment.explorerUrl ?? payment.sourceExplorerUrl ??
+    (payment.transactionHash ? `${stellarTransactionExplorer}/${payment.transactionHash}` : undefined);
   const destination = payment.destinationLabel ?? payment.destinationChain;
+  const network = payment.destinationExplorerUrl && destination && payment.destinationDomain !== 27 ? destination : "Stellar";
   return <tr>
     <th scope="row"><strong>{payment.service}</strong><small>{payment.purpose}</small><time dateTime={payment.createdAt}>{dateLabel(payment.createdAt)}</time></th>
     <td><code title={payment.recipient}>{shorten(payment.recipient)}</code>{destination && payment.destinationDomain !== 27 ? <small>{destination}</small> : null}</td>
@@ -44,7 +48,7 @@ function PaymentRow({ payment }: { payment: Payment }) {
     <td><Evidence payment={payment} /></td>
     <td><PaymentBadge status={payment.status} />{payment.reason && !payment.decision && !payment.genlayerHash ? <small>{payment.reason}</small> : null}</td>
     <td>{explorer
-      ? <a className="receipt" href={explorer} target="_blank" rel="noreferrer" aria-label={`${linkLabel} for ${payment.service}`} title={payment.transactionHash ?? payment.bridge?.destinationTransactionHash}>{linkLabel} <ArrowUpRight size={14} aria-hidden="true" /></a>
+      ? <a className="receipt" href={explorer} target="_blank" rel="noreferrer" aria-label={`${network} ${linkLabel.toLowerCase()} for ${payment.service}`} title={payment.transactionHash ?? payment.bridge?.destinationTransactionHash}>{linkLabel} <ArrowUpRight size={14} aria-hidden="true" /></a>
       : <span className="muted">—</span>}</td>
   </tr>;
 }
