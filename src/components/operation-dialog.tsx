@@ -47,6 +47,7 @@ const caps = [
 
 function PolicyFields({ policy, create, daily }: { policy?: Policy; create: boolean; daily: boolean }) {
   const expires = new Date(policy?.validUntil ?? Date.now() + 30 * 86_400_000);
+  const destinations = (policy?.destinations ?? []).map((destination) => `${destination.chain}:${destination.address}`).join("\n");
   return <>
     {create ? <label>Agent name<input name="name" maxLength={80} placeholder="e.g. Weather researcher" required /></label> : null}
     <label>Spending mandate<textarea name="mandate" defaultValue={policy?.mandate} rows={3} required placeholder="e.g. Pay for weather APIs for the daily forecast report." /></label>
@@ -56,7 +57,9 @@ function PolicyFields({ policy, create, daily }: { policy?: Policy; create: bool
     {daily ? <p className="field-hint">Daily spend resets at 00:00 UTC.</p> : null}
     <label>Policy expiry <span className="muted">(local time)</span><input name="validUntil" type="datetime-local" step="1" defaultValue={localDateTime(expires)} required /></label>
     <label>Allowed recipients<textarea name="recipients" defaultValue={policy?.recipients.join("\n")} rows={2} required placeholder="One Stellar G… or C… address per line" maxLength={3700} aria-describedby="recipient-help" /></label>
-    <p id="recipient-help" className="field-hint">Between 1 and 64 addresses. Only these recipients can be paid.</p>
+    <p id="recipient-help" className="field-hint">Between 1 and 64 Stellar G… or C… addresses. These settle directly on Stellar.</p>
+    <label>Cross-chain destinations <span className="muted">(optional)</span><textarea name="destinations" defaultValue={destinations} rows={2} placeholder={"base-sepolia:0x…\nethereum-sepolia:0x…\nsolana-devnet:…"} maxLength={3700} aria-describedby="destination-help" /></label>
+    <p id="destination-help" className="field-hint">One <code>chain:address</code> per line. These let the agent deliver USDC to an EVM, Solana, Sui, Aptos, or Starknet wallet over Circle CCTP.</p>
   </>;
 }
 
@@ -64,7 +67,7 @@ function inputFor(kind: Exclude<DialogKind, "credentials">, data: FormData, deta
   const value = (key: string) => String(data.get(key) ?? "");
   if (kind === "create" || kind === "configure") {
     const daily = data.has("daily") ? value("daily") : undefined;
-    const policy = makePolicy({ mandate: value("mandate"), perPayment: value("perPayment"), daily, weekly: value("weekly"), lifetime: value("lifetime"), validUntil: value("validUntil"), recipients: value("recipients") });
+    const policy = makePolicy({ mandate: value("mandate"), perPayment: value("perPayment"), daily, weekly: value("weekly"), lifetime: value("lifetime"), validUntil: value("validUntil"), recipients: value("recipients"), destinations: value("destinations") || undefined });
     if (kind === "configure") {
       const expectedVersion = Number(draft?.version);
       if (!Number.isInteger(expectedVersion) || expectedVersion < 1 || expectedVersion > 0xffffffff) {
@@ -86,12 +89,12 @@ function inputFor(kind: Exclude<DialogKind, "credentials">, data: FormData, deta
   return { type: kind };
 }
 
-function OperationFields({ kind, detail, draft, resuming, passkey }: {
-  kind: Exclude<DialogKind, "credentials">; detail?: VaultDetail; draft?: Policy; resuming: boolean; passkey: boolean;
+function OperationFields({ kind, detail, draft, resuming, passkey, v3 }: {
+  kind: Exclude<DialogKind, "credentials">; detail?: VaultDetail; draft?: Policy; resuming: boolean; passkey: boolean; v3: boolean;
 }) {
   if (kind === "create" || kind === "configure") return <>
     {resuming ? <p className="dialog-copy">Signing this policy reopens the vault for the agent to request payments.</p> : null}
-    <PolicyFields policy={draft} create={kind === "create"} daily={kind === "create" ? passkey : draft?.daily !== undefined} />
+    <PolicyFields policy={draft} create={kind === "create"} daily={kind === "create" ? (passkey || v3) : draft?.daily !== undefined} />
   </>;
   if (kind === "fund" || kind === "withdraw") return <>
     <p className="dialog-copy">{kind === "fund" ? `Transfer test USDC from your ${passkey ? "smart account" : "signed-in wallet"} to this vault.` : `Return USDC to your ${passkey ? "smart account" : "signed-in wallet"}. Vault balance is ${formatAmount(detail?.balance ?? "0")} USDC.`}</p>
@@ -104,9 +107,10 @@ function OperationFields({ kind, detail, draft, resuming, passkey }: {
   </>;
 }
 
-export function OperationDialog({ kind, detail, busy, onSubmit, onClose, passkey = false }: {
+export function OperationDialog({ kind, detail, busy, onSubmit, onClose, passkey = false, v3 = false }: {
   kind: Exclude<DialogKind, "credentials">; detail?: VaultDetail; busy: string; onSubmit: (input: OperationInput) => Promise<void>; onClose: () => void;
   passkey?: boolean;
+  v3?: boolean;
 }) {
   const [error, setError] = useState("");
   const [draft] = useState(() => kind === "configure" ? detail?.policy : undefined);
@@ -125,7 +129,7 @@ export function OperationDialog({ kind, detail, busy, onSubmit, onClose, passkey
   }
   return <Modal title={title} busy={Boolean(busy)} onClose={onClose}>
     <form onSubmit={submit}>
-      <fieldset className="dialog-fields" disabled={Boolean(busy)}><OperationFields kind={kind} detail={detail} draft={draft} resuming={reopening} passkey={passkey} /></fieldset>
+      <fieldset className="dialog-fields" disabled={Boolean(busy)}><OperationFields kind={kind} detail={detail} draft={draft} resuming={reopening} passkey={passkey} v3={v3} /></fieldset>
       {error ? <p className="form-error" role="alert">{error}</p> : null}
       <footer className="dialog-footer"><button type="button" className="button secondary" disabled={Boolean(busy)} onClick={onClose}>Cancel</button>
         <button type="submit" className={`button ${kind === "revoke" ? "danger-button" : "primary"}`} disabled={Boolean(busy)}>{busy || (passkey ? "Sign with passkey" : "Sign transaction")}</button>

@@ -48,6 +48,7 @@ export function Landing() {
       <nav aria-label="Main navigation">
         <a href="#workflow">Workflow</a>
         <a href="#integration">Integrate</a>
+        <Link href="/scan">Explorer</Link>
         <Link href="/docs">Docs</Link>
         <a href={organization}>GitHub <ArrowUpRight size={13} aria-hidden="true" /></a>
       </nav>
@@ -164,7 +165,7 @@ export function Landing() {
 
     <footer className="spp-footer">
       <p className="footer-wordmark" aria-hidden="true">Stellar Policy Pay</p>
-      <div><span>Stellar Policy Pay</span><Link href="/docs">Documentation</Link><a href={organization}>Source on GitHub <ArrowUpRight size={14} aria-hidden="true" /></a><a href="https://developers.stellar.org/docs/networks">Stellar Testnet <ArrowUpRight size={14} aria-hidden="true" /></a></div>
+      <div><span>Stellar Policy Pay</span><Link href="/scan">Explorer</Link><Link href="/docs">Documentation</Link><a href={organization}>Source on GitHub <ArrowUpRight size={14} aria-hidden="true" /></a><a href="https://developers.stellar.org/docs/networks">Stellar Testnet <ArrowUpRight size={14} aria-hidden="true" /></a></div>
     </footer>
 
     <dialog ref={drawer} className="stage-drawer" aria-labelledby="drawer-heading" onClose={() => setDetail(null)} onClick={(event) => { if (event.target === event.currentTarget) drawer.current?.close(); }}>

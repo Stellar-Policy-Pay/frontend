@@ -8,6 +8,7 @@ export const paymentStatusLabels: Record<Payment["status"], string> = {
   awaiting_finality: "Awaiting verdict",
   approved: "Approved",
   executing: "Settling",
+  bridging: "Bridging",
   awaiting_settlement: "Awaiting settlement",
   settled: "Settled",
   rejected: "Rejected",
@@ -34,14 +35,16 @@ function Evidence({ payment }: { payment: Payment }) {
 function PaymentRow({ payment }: { payment: Payment }) {
   const isSettled = payment.status === "settled";
   const linkLabel = isSettled ? "Receipt" : "Transaction";
+  const explorer = payment.explorerUrl ?? payment.sourceExplorerUrl;
+  const destination = payment.destinationLabel ?? payment.destinationChain;
   return <tr>
     <th scope="row"><strong>{payment.service}</strong><small>{payment.purpose}</small><time dateTime={payment.createdAt}>{dateLabel(payment.createdAt)}</time></th>
-    <td><code title={payment.recipient}>{shorten(payment.recipient)}</code></td>
+    <td><code title={payment.recipient}>{shorten(payment.recipient)}</code>{destination && payment.destinationDomain !== 27 ? <small>{destination}</small> : null}</td>
     <td className="payment-amount">{formatAmount(payment.amount)} <span>USDC</span></td>
     <td><Evidence payment={payment} /></td>
     <td><PaymentBadge status={payment.status} />{payment.reason && !payment.decision && !payment.genlayerHash ? <small>{payment.reason}</small> : null}</td>
-    <td>{payment.transactionHash && /^[a-fA-F0-9]{64}$/.test(payment.transactionHash)
-      ? <a className="receipt" href={`https://stellar.expert/explorer/testnet/tx/${payment.transactionHash}`} target="_blank" rel="noreferrer" aria-label={`Stellar ${linkLabel.toLowerCase()} for ${payment.service}`} title={payment.transactionHash}>{linkLabel} <ArrowUpRight size={14} aria-hidden="true" /></a>
+    <td>{explorer
+      ? <a className="receipt" href={explorer} target="_blank" rel="noreferrer" aria-label={`${linkLabel} for ${payment.service}`} title={payment.transactionHash ?? payment.bridge?.destinationTransactionHash}>{linkLabel} <ArrowUpRight size={14} aria-hidden="true" /></a>
       : <span className="muted">—</span>}</td>
   </tr>;
 }

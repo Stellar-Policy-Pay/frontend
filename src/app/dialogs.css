@@ -11,7 +11,8 @@
 .dialog-fields input[type="checkbox"] { accent-color: var(--link); width: 18px; height: 18px; margin: 0; }
 .dialog-fields .check-field { display: flex; align-items: center; min-height: 44px; gap: 9px; }
 .dialog-copy { color: var(--muted); }
-.field-hint { color: var(--muted); font-size: 12px; margin-top: -7px; }
+.field-hint { color: var(--muted); font-size: 12px; margin-top: 0; }
+.dialog-fields .field-hint { margin-top: -7px; }
 .limit-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .limit-fields .muted { font-weight: 450; }
 .dialog-footer { display: flex; justify-content: end; gap: 9px; padding: 12px 19px; background: var(--paper); border-top: 1px solid var(--line); position: sticky; bottom: 0; }

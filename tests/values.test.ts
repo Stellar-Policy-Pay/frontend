@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import { amountUnits, dateLabel, formatAmount, localDateTime, makePolicy, shorten } from "../src/lib/values";
+import { CCTP_CHAINS, parseDestinationLine, resolveChain, validDestinationAddress } from "../src/lib/chains";
 
 it("preserves Stellar's seven fractional digits and large amounts", () => {
   expect(amountUnits(".0000001")).toBe(1n);
@@ -56,4 +57,26 @@ it("includes a daily cap when set and validates its place between the other caps
   expect(() => makePolicy({ ...fields, daily: "0.1" })).toThrow("per-payment limit at or below the daily limit");
   expect(() => makePolicy({ ...fields, daily: "30" })).toThrow("daily limit at or below the weekly limit");
   expect(() => makePolicy({ ...fields, daily: "0" })).toThrow("Enter a positive daily limit");
+});
+
+it("validates CCTP destination chains and recipient formats", () => {
+  expect(CCTP_CHAINS).toContainEqual({ domain: 6, slug: "base-sepolia", label: "Base Sepolia", family: "evm" });
+  expect(resolveChain("base")).toMatchObject({ domain: 6, slug: "base-sepolia" });
+  expect(resolveChain("6")?.slug).toBe("base-sepolia");
+  expect(resolveChain("solana-devnet")?.family).toBe("solana");
+  expect(validDestinationAddress("evm", "0x1111111111111111111111111111111111111111")).toBe(true);
+  expect(validDestinationAddress("evm", "0x1234")).toBe(false);
+  expect(parseDestinationLine("base-sepolia:0x1111111111111111111111111111111111111111")).toBe("base-sepolia:0x1111111111111111111111111111111111111111");
+  expect(() => parseDestinationLine("unknown:0x1111111111111111111111111111111111111111")).toThrow("Unknown CCTP chain");
+  expect(() => parseDestinationLine("base-sepolia:not-an-address")).toThrow("valid Base Sepolia address");
+});
+
+it("adds chain-qualified CCTP destinations to a policy", () => {
+  const fields = { mandate: "Weather only", perPayment: "1", weekly: "10", lifetime: "100", validUntil: "2099-03-05T10:30",
+    recipients: "GBYBJXVCEQL5DYT5DNFFBUPBDE7EQLUCXZY47H75PZPK5SRYVETD73ZB",
+    destinations: "base-sepolia:0x1111111111111111111111111111111111111111\nsolana-devnet:11111111111111111111111111111111" };
+  expect(makePolicy(fields).destinations).toEqual([
+    "base-sepolia:0x1111111111111111111111111111111111111111",
+    "solana-devnet:11111111111111111111111111111111",
+  ]);
 });

@@ -58,8 +58,8 @@ export function VaultView({ detail, onAction, onRefresh, refreshing, locked, bri
               <div><h2 id="funding-title">Funding & withdrawal</h2><p>Stellar transfers and Circle CCTP routes</p></div>
             </div>
             <p className="muted">Fund this vault from your signed-in wallet, return USDC to it, or move USDC across supported test networks. Cross-chain withdrawals require a passkey vault and an enabled CCTP route.</p>
-            <p className="field-hint">Sending USDC to an EVM wallet? Use <strong>Withdraw to another chain</strong> in the Cross-chain USDC panel below. The agent policy allowlist accepts Stellar addresses only.</p>
-            <a className="text-link" href="https://stellar-policy-pay.vercel.app/docs#quickstart" target="_blank" rel="noreferrer">Funding walkthrough <ArrowUpRight size={14} aria-hidden="true" /></a>
+            <p className="field-hint">Sending USDC to an EVM or other-chain wallet? Add it under <strong>Policy → Cross-chain destinations</strong> so the agent can pay it over CCTP, or use <strong>Withdraw to another chain</strong> below for an owner withdrawal.</p>
+            <a className="text-link" href="/docs#quickstart">Funding walkthrough <ArrowUpRight size={14} aria-hidden="true" /></a>
           </section>
         </div>
         {bridgePanel}
@@ -82,6 +82,7 @@ function Usage({ label, spent, limit }: { label: string; spent: string; limit: s
 }
 
 function PolicyMeta({ policy }: { policy: Policy }) {
+  const destinations = policy.destinations ?? [];
   return <>
     <dl className="policy-facts">
       <div><dt>Per payment</dt><dd>{formatAmount(policy.perPayment)} USDC</dd></div>
@@ -89,6 +90,10 @@ function PolicyMeta({ policy }: { policy: Policy }) {
     </dl>
     <details className="recipient-list"><summary>Allowed recipients <span>{policy.recipients.length}</span></summary>
       <ul>{policy.recipients.map((recipient) => <li key={recipient}><code>{recipient}</code></li>)}</ul>
+    </details>
+    <details className="recipient-list"><summary>Cross-chain destinations <span>{destinations.length}</span></summary>
+      {destinations.length ? <ul>{destinations.map((destination) => <li key={`${destination.chain}:${destination.address}`}><strong>{destination.label}</strong> <code>{destination.address}</code></li>)}</ul>
+        : <p className="muted">No cross-chain destinations configured. Add one when editing the policy so the agent can deliver USDC on another CCTP chain.</p>}
     </details>
   </>;
 }

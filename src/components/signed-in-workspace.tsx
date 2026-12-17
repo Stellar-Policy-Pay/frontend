@@ -201,6 +201,6 @@ export function SignedInWorkspace({ session, config, logout, logoutBusy, alert, 
     <NetworkNotes config={config} />
     {dialog === "credentials" && vaults.detail ? <CredentialsDialog vaultId={vaults.detail.agent.vaultId} onClose={close} /> : null}
     {dialog && dialog !== "credentials" ? <OperationDialog kind={dialog} detail={vaults.detail} busy={operation.busy} onClose={close}
-      onSubmit={submit} passkey={passkey} /> : null}
+      onSubmit={submit} passkey={passkey} v3={Boolean(config.fullOrbit?.v3)} /> : null}
   </WorkspaceShell>;
 }

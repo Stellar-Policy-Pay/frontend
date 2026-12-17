@@ -46,7 +46,7 @@ async function proxy(request: Request, context: Context) {
     };
     const response = await fetch(upstream, init);
     const forwarded = new Headers({ "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
-    const responseHeaders = ["content-type", "retry-after", "www-authenticate"];
+    const responseHeaders = ["content-type", "retry-after", "www-authenticate", "x-request-id"];
     if (merchant) responseHeaders.push("payment-required", "payment-response");
     for (const name of responseHeaders) {
       const value = response.headers.get(name);

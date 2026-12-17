@@ -1,4 +1,4 @@
-import { ArrowDownToLine, ArrowLeftRight, ArrowUpRight, BookOpen, Box, ChevronRight, CircleHelp, Fingerprint, Layers3, LogOut, Plus, ShieldCheck, Wallet } from "lucide-react";
+import { Activity, ArrowDownToLine, ArrowLeftRight, ArrowUpRight, BookOpen, Box, ChevronRight, CircleHelp, Fingerprint, Layers3, LogOut, Plus, ShieldCheck, Wallet } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -51,6 +51,7 @@ export function WorkspaceShell({ address, logout, logoutBusy, list, selected, ca
         <header className="topbar">
           <div className="breadcrumb"><span>Workspace</span><ChevronRight size={14} aria-hidden="true" /><strong>Vaults</strong></div>
           <div className="topbar-actions">
+            <Link className="workspace-docs-link" href="/scan" aria-label="Public request explorer"><Activity size={15} aria-hidden="true" /><span>Explorer</span></Link>
             <Link className="workspace-docs-link" href="/docs" aria-label="Developer documentation"><BookOpen size={15} aria-hidden="true" /><span>Docs</span></Link>
             <NetworkBadge />
             {address ? <div className="wallet-chip"><Wallet size={16} aria-hidden="true" /><code title={address}>{shorten(address)}</code><button type="button" className="icon-button" onClick={logout} disabled={logoutBusy} aria-label="Sign out" title="Sign out"><LogOut size={16} aria-hidden="true" /></button></div> : null}

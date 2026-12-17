@@ -1,5 +1,6 @@
 import { Address, StrKey, Transaction, hash, nativeToScVal, xdr } from "@stellar/stellar-sdk";
 import type { NetworkConfig, PolicyInput, PreparedOperation, VaultAction } from "./api";
+import { resolveChain } from "./chains";
 import { amountUnits } from "./values";
 
 export type BridgeAuthorization = {
@@ -35,21 +36,69 @@ function scHex32(value: string) {
   return xdr.ScVal.scvBytes(Uint8Array.from(value.slice(2).match(/../g)!, (byte) => Number.parseInt(byte, 16)));
 }
 
+const base58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+
+function decodeBase58(value: string, size: number) {
+  if (!value || value.length > Math.ceil(size * Math.log(256) / Math.log(58))) throw new Error("Invalid base58 value.");
+  let number = 0n;
+  for (const letter of value) {
+    const digit = base58.indexOf(letter);
+    if (digit < 0) throw new Error("Invalid base58 value.");
+    number = number * 58n + BigInt(digit);
+  }
+  const zeros = /^1*/.exec(value)![0].length;
+  const hex = number === 0n ? "" : number.toString(16).padStart(Math.ceil(number.toString(16).length / 2) * 2, "0");
+  const bytes = Buffer.concat([Buffer.alloc(zeros), Buffer.from(hex, "hex")]);
+  if (bytes.length !== size) throw new Error("Invalid base58 length.");
+  return bytes;
+}
+
+function destinationBytes(raw: string) {
+  const separator = raw.indexOf(":");
+  if (separator <= 0 || separator === raw.length - 1) throw new Error("Invalid destination.");
+  const chain = resolveChain(raw.slice(0, separator));
+  if (!chain || chain.domain === 27) throw new Error("Invalid destination chain.");
+  const recipient = raw.slice(separator + 1).trim();
+  if (chain.family === "solana") return { domain: chain.domain, bytes: decodeBase58(recipient, 32) };
+  if (chain.family === "sui" && !/^0x[\da-f]{64}$/i.test(recipient)) throw new Error("Invalid Sui destination.");
+  if (chain.family === "evm" && !/^0x[\da-f]{40}$/i.test(recipient)) throw new Error("Invalid EVM destination.");
+  if ((chain.family === "aptos" || chain.family === "starknet") && !/^0x[\da-f]{1,64}$/i.test(recipient)) throw new Error("Invalid destination.");
+  const hex = recipient.slice(2).toLowerCase().padStart(64, "0");
+  if (!/^[0-9a-f]{64}$/.test(hex) || BigInt(`0x${hex}`) === 0n) throw new Error("Invalid destination address.");
+  return { domain: chain.domain, bytes: Buffer.from(hex, "hex") };
+}
+
+function destinationsValue(destinations: string[] = []) {
+  return xdr.ScVal.scvVec(destinations.map((raw) => {
+    const { domain, bytes } = destinationBytes(raw);
+    return xdr.ScVal.scvMap([
+      new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol("domain"), val: xdr.ScVal.scvU32(domain) }),
+      new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol("recipient"), val: xdr.ScVal.scvBytes(bytes) }),
+    ]);
+  }));
+}
+
 function matchesCall(call: xdr.InvokeContractArgs, intent: Exclude<OwnerAuthorizationIntent, { type: "setup" }>, owner: string, config: NetworkConfig) {
   const contract = Address.fromScAddress(call.contractAddress).toString();
   const method = call.functionName.toString();
   const args = call.args;
   if (intent.type === "fund") return contract === config.usdcContract && method === "transfer" &&
     sameArgs(args, [scAddress(owner), scAddress(intent.vaultId), scAmount(intent.amount)]);
-  if (contract !== intent.vaultId || method !== intent.type) return false;
+  if (contract !== intent.vaultId) return false;
   if (intent.type === "withdraw") return sameArgs(args, [scAmount(intent.amount)]);
   if (intent.type === "bridge_withdraw") return sameArgs(args, [
     scHex32(intent.transferId), scAmount(intent.amount), xdr.ScVal.scvU32(intent.domain),
     scHex32(intent.mintRecipient), nativeToScVal(BigInt(intent.maxFeeUnits), { type: "i128" }), xdr.ScVal.scvU64(BigInt(intent.validUntil)),
   ]);
+  if (intent.type === "configure") {
+    if ((method !== "configure" && method !== "configure_v3") || args[0]?.type !== "scvU32" ||
+        (intent.expectedVersion !== undefined && args[0].value !== intent.expectedVersion) ||
+        !sameXdr(args[1], policyValue(intent))) return false;
+    if (method === "configure_v3") return args.length === 3 && sameXdr(args[2], destinationsValue(intent.destinations));
+    return args.length === 2 && !intent.destinations?.length;
+  }
+  if (method !== intent.type) return false;
   if (args[0]?.type !== "scvU32") return false;
-  if (intent.type === "configure") return args.length === 2 &&
-    (intent.expectedVersion === undefined || args[0].value === intent.expectedVersion) && sameXdr(args[1], policyValue(intent));
   if (intent.type === "rotate_executor") return args.length === 2 && sameXdr(args[1], scAddress(intent.executor));
   return args.length === 1;
 }
@@ -61,10 +110,11 @@ function validateSetup(
   const preimage = create.contractIdPreimage;
   const args = create.constructorArgs;
   if (preimage.type !== "contractIdPreimageFromAddress" || Address.fromScAddress(preimage.value.address).toString() !== owner ||
-      create.executable.type !== "contractExecutableWasm" || args.length !== 5 || args[1]?.type !== "scvAddress" ||
+      create.executable.type !== "contractExecutableWasm" || (args.length !== 5 && args.length !== 6) || args[1]?.type !== "scvAddress" ||
       !StrKey.isValidEd25519PublicKey(Address.fromScVal(args[1]).toString()) ||
       !sameXdr(args[0], scAddress(owner)) || !sameXdr(args[2], scAddress(config.usdcContract)) ||
-      !sameXdr(args[3], policyValue(policy)) || !sameXdr(args[4], scAddress(tokenMessenger))) return false;
+      !sameXdr(args[3], policyValue(policy)) || !sameXdr(args[4], scAddress(tokenMessenger)) ||
+      (args.length === 6 ? !sameXdr(args[5], destinationsValue(policy.destinations)) : Boolean(policy.destinations?.length))) return false;
   if (config.executor && !sameXdr(args[1], scAddress(config.executor))) return false;
   const [constructor] = subInvocations;
   if (!constructor) return true;

@@ -2,6 +2,7 @@ import { createPublicKey } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { xdr } from "@stellar/stellar-sdk";
 import type { OwnerSession, PolicyInput, VaultDetail, VaultSummary } from "../../src/lib/api";
+import { resolveChain } from "../../src/lib/chains";
 import type { BridgeRoute, BridgeTransfer } from "../../src/lib/bridge";
 import { contractOwner, fundingOperation, preparedOperation, smartAccountLedger, usdc, walletWasmHash, workspaceConfig } from "../fixtures/owner-transaction";
 
@@ -199,7 +200,7 @@ export async function startFixture(page: Page, options: {
         return ok({ status: "confirmed", vaultId: op.vaultId });
       }
       const fixture = vaultFixture(String(op.body.name));
-      vaults.set(newVaultId, { ...fixture, agent: { ...fixture.agent, vaultId: newVaultId }, policy: { ...op.body as PolicyInput, version: 1 }, balance: "0", totalSpent: "0", weeklySpent: "0", payments: [] });
+      vaults.set(newVaultId, { ...fixture, agent: { ...fixture.agent, vaultId: newVaultId }, policy: toPolicy(op.body as PolicyInput, 1), balance: "0", totalSpent: "0", weeklySpent: "0", payments: [] });
       return ok({ status: "confirmed", vaultId: newVaultId });
     }
     return error(404, "Not found.");
@@ -217,11 +218,24 @@ export async function startFixture(page: Page, options: {
 }
 
 function applyAction(vault: VaultDetail, body: Record<string, unknown>) {
-  if (body.type === "configure") return { ...vault, agent: { ...vault.agent, status: "active" as const }, policy: { ...(body as PolicyInput), version: Number(vault.policy.version) + 1 } };
+  if (body.type === "configure") {
+    const input = body as PolicyInput;
+    return { ...vault, agent: { ...vault.agent, status: "active" as const },
+      policy: toPolicy(input, Number(vault.policy.version) + 1) };
+  }
   if (body.type === "pause" || body.type === "revoke") {
     const status: VaultSummary["status"] = body.type === "pause" ? "paused" : "revoked";
     return { ...vault, agent: { ...vault.agent, status } };
   }
   const amount = Number(body.amount) * (body.type === "withdraw" ? -1 : 1);
   return { ...vault, balance: (Number(vault.balance) + amount).toFixed(2) };
+}
+
+function toPolicy(input: PolicyInput, version: number): VaultDetail["policy"] {
+  const destinations = (input.destinations ?? []).map((entry) => {
+    const separator = entry.indexOf(":");
+    const chain = resolveChain(entry.slice(0, separator))!;
+    return { domain: chain.domain, chain: chain.slug, label: chain.label, family: chain.family, address: entry.slice(separator + 1) };
+  });
+  return { ...input, ...(destinations.length ? { destinations } : { destinations: undefined }), version };
 }

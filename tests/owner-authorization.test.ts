@@ -20,6 +20,13 @@ const policyArguments = {
   weekly_budget: i128(250_000_000n),
 };
 const encodedPolicy = xdr.ScVal.scvMap(Object.entries(policyArguments).map(([name, val]) => new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol(name), val })));
+const destination = "0x00000000000000000000000000000000000000aa";
+const destinationBytes = Buffer.alloc(32);
+destinationBytes[31] = 0xaa;
+const encodedDestinations = xdr.ScVal.scvVec([xdr.ScVal.scvMap([
+  new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol("domain"), val: xdr.ScVal.scvU32(6) }),
+  new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol("recipient"), val: xdr.ScVal.scvBytes(destinationBytes) }),
+])]);
 
 it("validates legacy and address-bound C-account authorizations for the exact USDC funding intent", () => {
   for (const upgraded of [false, true]) {
@@ -62,6 +69,28 @@ it("binds vault creation to the policy, owner, executor, USDC and expected const
   expect(() => validatePasskeyOperation(nested, contractOwner, workspaceConfig, {
     type: "setup", policy: { ...policy, daily: "11" },
   })).toThrow("The prepared authorization does not match this action.");
+});
+
+it("binds V3 vault creation and configuration to the encoded CCTP destination allowlist", () => {
+  const v3Policy = { ...policy, destinations: [`base-sepolia:${destination}`] };
+  const args = [addressVal(contractOwner), addressVal(executor), addressVal(usdc), encodedPolicy,
+    addressVal("CDNG7HXAPBWICI2E3AUBP3YZWZELJLYSB6F5CC7WLDTLTHVM74SLRTHP"), encodedDestinations];
+  const create = Operation.createCustomContract({
+    address: new Address(contractOwner), wasmHash: new Uint8Array(32).fill(3), salt: new Uint8Array(32).fill(4), constructorArgs: args,
+  });
+  const prepared = preparedOperation(create);
+  expect(validatePasskeyOperation(prepared, contractOwner, workspaceConfig, { type: "setup", policy: v3Policy }).contextRuleIds).toEqual([0]);
+  expect(() => validatePasskeyOperation(prepared, contractOwner, workspaceConfig, { type: "setup", policy }))
+    .toThrow("does not match");
+  expect(() => validatePasskeyOperation(prepared, contractOwner, workspaceConfig, {
+    type: "setup", policy: { ...v3Policy, destinations: ["base-sepolia:0x00000000000000000000000000000000000000bb"] },
+  })).toThrow("does not match");
+
+  const configure = preparedOperation(vault.call("configure_v3", xdr.ScVal.scvU32(2), encodedPolicy, encodedDestinations));
+  expect(validatePasskeyOperation(configure, contractOwner, workspaceConfig, { type: "configure", vaultId: agentVault, ...v3Policy }))
+    .toMatchObject({ contextRuleIds: [0] });
+  expect(() => validatePasskeyOperation(configure, contractOwner, workspaceConfig, { type: "configure", vaultId: agentVault, ...policy }))
+    .toThrow("does not match");
 });
 
 it("requires the reviewed configuration and restricts each vault action to its own call", () => {

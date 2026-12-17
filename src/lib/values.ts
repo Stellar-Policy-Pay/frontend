@@ -1,6 +1,7 @@
 import type { PolicyInput } from "./api";
+import { parseDestinationLine } from "./chains";
 
-export type PolicyFields = Omit<PolicyInput, "recipients"> & { recipients: string };
+export type PolicyFields = Omit<PolicyInput, "recipients" | "destinations"> & { recipients: string; destinations?: string };
 
 const decimal = /^(?:\d+(?:\.\d{1,7})?|\.\d{1,7})$/;
 const stellarAddress = /^[GC][A-Z2-7]{55}$/;
@@ -75,10 +76,14 @@ export function makePolicy(fields: PolicyFields): PolicyInput {
   const recipients = [...new Set(fields.recipients.split(/[\s,]+/).filter(Boolean))];
   if (recipients.length < 1 || recipients.length > 64) throw new Error("Enter between 1 and 64 allowed recipients.");
   if (recipients.some((address) => /^0x[\da-f]{40}$/i.test(address))) {
-    throw new Error("EVM addresses cannot be policy recipients. Use Funding & access → Cross-chain USDC → Withdraw to another chain to send USDC to an EVM wallet.");
+    throw new Error("EVM addresses cannot be policy recipients. Add a chain:address entry under Cross-chain destinations to pay another chain.");
   }
   if (recipients.some((address) => !stellarAddress.test(address))) {
-    throw new Error("Enter a valid Stellar G… or C… address for each allowed recipient. Agent payments settle on Stellar only.");
+    throw new Error("Enter a valid Stellar G… or C… address for each Stellar recipient. Use Cross-chain destinations for other chains.");
   }
-  return { mandate, perPayment, ...(daily === undefined ? {} : { daily }), weekly, lifetime, validUntil: expiry.toISOString(), recipients };
+  const destinations = [...new Set((fields.destinations ?? "").split(/[\n\r,]+/).map((line) => line.trim()).filter(Boolean))];
+  if (destinations.length > 64) throw new Error("Enter at most 64 cross-chain destinations.");
+  const parsedDestinations = destinations.map(parseDestinationLine);
+  return { mandate, perPayment, ...(daily === undefined ? {} : { daily }), weekly, lifetime, validUntil: expiry.toISOString(), recipients,
+    ...(parsedDestinations.length ? { destinations: parsedDestinations } : {}) };
 }

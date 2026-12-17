@@ -19,7 +19,7 @@ export type NetworkConfig = {
   usdcIssuer: string;
   usdcContract: string;
   executor?: string;
-  fullOrbit?: { passkeys?: PasskeyConfig; bridge?: boolean; telegramBot?: string; x402?: boolean };
+  fullOrbit?: { passkeys?: PasskeyConfig; bridge?: boolean; telegramBot?: string; x402?: boolean; v3?: boolean };
 };
 
 export const testnetPassphrase = "Test SDF Network ; September 2015";
@@ -34,15 +34,24 @@ export type PolicyInput = {
   lifetime: string;
   validUntil: string;
   recipients: string[];
+  destinations?: string[];
 };
-export type Policy = PolicyInput & { version: string | number; textAvailable?: boolean; synchronized?: boolean };
+export type PolicyDestination = { domain: number; chain: string; label: string; family: string; address: string };
+export type Policy = Omit<PolicyInput, "destinations"> & {
+  version: string | number;
+  textAvailable?: boolean;
+  synchronized?: boolean;
+  destinations?: PolicyDestination[];
+};
 
-export type PaymentStatus = "queued" | "evaluating" | "awaiting_finality" | "approved" | "executing" | "awaiting_settlement" | "settled" | "rejected" | "needs_information" | "expired" | "failed" | "verification_failed";
+export type PaymentStatus = "queued" | "evaluating" | "awaiting_finality" | "approved" | "executing" | "bridging" | "awaiting_settlement" | "settled" | "rejected" | "needs_information" | "expired" | "failed" | "verification_failed";
 export type Verdict = "approved" | "rejected" | "needs_information";
 export type Payment = {
   id: string;
+  vaultId?: string;
   recipient: string;
   amount: string;
+  amountUnits?: string;
   service: string;
   purpose: string;
   policyVersion: number | string;
@@ -50,10 +59,36 @@ export type Payment = {
   createdAt: string;
   expiresAt: string;
   decision?: Verdict;
+  paid?: boolean;
+  denialCode?: string;
   genlayerHash?: string;
   transactionHash?: string;
   reason?: string;
+  destinationDomain?: number;
+  destinationChain?: string;
+  destinationLabel?: string;
+  destinationFamily?: string;
+  destinationAddress?: string;
+  mintRecipient?: string;
+  route?: { sourceDomain: number; sourceChain: string; destinationDomain: number; destinationChain: string; destinationLabel: string; destinationFamily: string };
+  bridge?: {
+    status: string;
+    transferId: string;
+    sourceTransactionHash?: string;
+    destinationTransactionHash?: string;
+    sourceExplorerUrl?: string;
+    destinationExplorerUrl?: string;
+    amountUnits: string;
+    maxFeeUnits: string;
+    netAmountUnits?: string;
+    error?: string;
+  };
+  sourceExplorerUrl?: string;
+  destinationExplorerUrl?: string;
+  explorerUrl?: string;
+  pollUrl?: string;
 };
+export type ExplorerPayment = Payment & { paid: boolean };
 export type VaultDetail = {
   agent: VaultSummary;
   policy: Policy;
@@ -142,4 +177,11 @@ export const ownerApi = {
   prepareBridge: (vaultId: string, transfer: BridgeRequest) => post<BridgeTransfer>(bridgePath(vaultId), transfer),
   submitBridge: (vaultId: string, id: string, sourceTransactionHash: string) =>
     post<BridgeTransfer>(`${bridgePath(vaultId, id)}/submit`, { sourceTransactionHash }),
+};
+
+export const explorerApi = {
+  list: (signal?: AbortSignal, query?: string, limit = 60) =>
+    api<ExplorerPayment[]>(`/explorer/requests?limit=${limit}${query ? `&q=${encodeURIComponent(query)}` : ""}`, { signal }),
+  get: (id: string, signal?: AbortSignal) => api<ExplorerPayment>(`/explorer/requests/${encodeURIComponent(id)}`, { signal }),
+  chains: (signal?: AbortSignal) => api<{ chains: Array<{ domain: number; chain: string; label: string; family: string; spendEnabled: boolean }> }>("/chains", { signal }),
 };
