@@ -15,9 +15,10 @@ const sections: Array<{ id: Section; label: string; icon: typeof Wallet }> = [
   { id: "stats", label: "Statistics", icon: BarChart3 },
 ];
 
-export function VaultView({ detail, onAction, onRefresh, refreshing, locked, bridgePanel }: {
+export function VaultView({ detail, onAction, onRefresh, refreshing, locked, bridgePanel, onReplace }: {
   detail: VaultDetail; onAction: (kind: DialogKind) => void; onRefresh: () => void; refreshing: boolean; locked: boolean;
   bridgePanel?: ReactNode;
+  onReplace?: () => void;
 }) {
   const [section, setSection] = useState<Section>("funding");
   const { agent, policy, balance, dailySpent, weeklySpent, totalSpent, payments } = detail;
@@ -65,7 +66,7 @@ export function VaultView({ detail, onAction, onRefresh, refreshing, locked, bri
         </div>
         {bridgePanel}
       </> : null}
-      {section === "policy" ? <PolicyPanel detail={detail} disabled={locked} onAction={onAction} /> : null}
+      {section === "policy" ? <PolicyPanel detail={detail} disabled={locked} onAction={onAction} onReplace={onReplace} /> : null}
       {section === "history" ? <Payments payments={payments} /> : null}
       {section === "stats" ? <StatsPanel detail={detail} /> : null}
     </div>
@@ -85,6 +86,7 @@ function Usage({ label, spent, limit }: { label: string; spent: string; limit: s
 function PolicyMeta({ policy }: { policy: Policy }) {
   const destinations = policy.destinations ?? [];
   const summaries = destinationSummaries(destinations);
+  const legacy = policy.bridgeEnabled === false;
   return <>
     <dl className="policy-facts">
       <div><dt>Per payment</dt><dd>{formatAmount(policy.perPayment)} USDC</dd></div>
@@ -95,14 +97,18 @@ function PolicyMeta({ policy }: { policy: Policy }) {
     </details>
     <details className="recipient-list"><summary>Cross-chain destinations <span>{summaries.length}</span></summary>
       {summaries.length ? <ul>{summaries.map((destination) => <li key={`${destination.label}:${destination.address}`}><strong>{destination.label}</strong> <code>{destination.address}</code></li>)}</ul>
-        : <p className="muted">No cross-chain destinations configured. Add one when editing the policy so the agent can deliver USDC on another CCTP chain.</p>}
+        : legacy ? <p className="muted">This legacy vault contract does not support cross-chain destinations.</p>
+          : <p className="muted">No cross-chain destinations configured. Add one when editing the policy so the agent can deliver USDC on another CCTP chain.</p>}
     </details>
   </>;
 }
 
-function PolicyPanel({ detail, disabled, onAction }: { detail: VaultDetail; disabled: boolean; onAction: (kind: DialogKind) => void }) {
+function PolicyPanel({ detail, disabled, onAction, onReplace }: {
+  detail: VaultDetail; disabled: boolean; onAction: (kind: DialogKind) => void; onReplace?: () => void;
+}) {
   const { agent, policy } = detail;
   const expired = new Date(policy.validUntil).getTime() <= Date.now();
+  const legacy = policy.bridgeEnabled === false;
   const editLabel = agent.status === "paused" ? "Resume with policy" : agent.status === "revoked" ? "Reactivate with policy" : "Edit policy";
   return <section className="panel" aria-labelledby="policy-title">
     <div className="section-heading"><span className="section-icon"><ShieldCheck size={20} aria-hidden="true" /></span>
@@ -110,6 +116,8 @@ function PolicyPanel({ detail, disabled, onAction }: { detail: VaultDetail; disa
       <button className="button secondary small" type="button" disabled={disabled} onClick={() => onAction("configure")}><PencilLine size={15} aria-hidden="true" />{editLabel}</button>
     </div>
     {policy.synchronized === false ? <p className="notice pending" role="status">The on-chain policy changed. Review and save the policy in this workspace before the agent submits new payments.</p> : null}
+    {legacy ? <div className="notice pending" role="note"><div><strong>Legacy vault contract</strong><p>This vault cannot store cross-chain destinations. You can still edit Stellar limits and recipients, or create a new CCTP-enabled vault, withdraw this balance, and fund the new vault.</p></div>
+      {onReplace ? <button className="button secondary small" type="button" disabled={disabled} onClick={onReplace}>Create CCTP-enabled vault</button> : null}</div> : null}
     <div className="mandate"><h3>Mandate</h3><p>{policy.textAvailable === false ? "Mandate text is unavailable for this on-chain version." : policy.mandate}</p></div>
     <PolicyMeta policy={policy} />
     <div className="policy-upgrade-note"><strong>Upgrading the policy</strong><p>Policy edits create a new on-chain version after the owner signs. The agent must use the new limits and allowlist immediately after confirmation.</p></div>

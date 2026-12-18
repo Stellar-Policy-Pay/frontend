@@ -46,11 +46,13 @@ const caps = [
   { name: "lifetime", label: "Lifetime limit", initial: "100" },
 ] as const;
 
-function PolicyFields({ policy, create, daily }: { policy?: Policy; create: boolean; daily: boolean }) {
+function PolicyFields({ policy, create, daily, destinationsEnabled, prefillName }: {
+  policy?: Policy; create: boolean; daily: boolean; destinationsEnabled: boolean; prefillName?: string;
+}) {
   const expires = new Date(policy?.validUntil ?? Date.now() + 30 * 86_400_000);
   const destinations = destinationInputLines(policy?.destinations ?? []).join("\n");
   return <>
-    {create ? <label>Agent name<input name="name" maxLength={80} placeholder="e.g. Weather researcher" required /></label> : null}
+    {create ? <label>Agent name<input name="name" maxLength={80} defaultValue={prefillName} placeholder="e.g. Weather researcher" required /></label> : null}
     <label>Spending mandate<textarea name="mandate" defaultValue={policy?.mandate} rows={3} required placeholder="e.g. Pay for weather APIs for the daily forecast report." /></label>
     <div className="limit-fields">
       {caps.filter(({ name }) => daily || name !== "daily").map(({ name, label, initial }) => <label key={name}>{label} <span className="muted">(USDC)</span><input name={name} inputMode="decimal" maxLength={40} defaultValue={policy?.[name] ?? (name === "daily" ? policy?.weekly : undefined) ?? initial} required /></label>)}
@@ -59,8 +61,10 @@ function PolicyFields({ policy, create, daily }: { policy?: Policy; create: bool
     <label>Policy expiry <span className="muted">(local time)</span><input name="validUntil" type="datetime-local" step="1" defaultValue={localDateTime(expires)} required /></label>
     <label>Allowed recipients<textarea name="recipients" defaultValue={policy?.recipients.join("\n")} rows={2} required placeholder="One Stellar G… or C… address per line" maxLength={3700} aria-describedby="recipient-help" /></label>
     <p id="recipient-help" className="field-hint">Between 1 and 64 Stellar G… or C… addresses. These settle directly on Stellar.</p>
-    <label>Cross-chain destinations <span className="muted">(optional)</span><textarea name="destinations" defaultValue={destinations} rows={2} placeholder={"0x… (all CCTP EVM chains)\nsolana-devnet:…"} maxLength={3700} aria-describedby="destination-help" /></label>
-    <p id="destination-help" className="field-hint">Paste one EVM <code>0x…</code> address per line to allow it on every supported CCTP EVM chain, including Arbitrum Sepolia. Use <code>chain:address</code> only for chain-specific or non-EVM destinations (Solana, Sui, Aptos, Starknet).</p>
+    {destinationsEnabled ? <>
+      <label>Cross-chain destinations <span className="muted">(optional)</span><textarea name="destinations" defaultValue={destinations} rows={2} placeholder={"0x… (all CCTP EVM chains)\nsolana-devnet:…"} maxLength={3700} aria-describedby="destination-help" /></label>
+      <p id="destination-help" className="field-hint">Paste one EVM <code>0x…</code> address per line to allow it on every supported CCTP EVM chain, including Arbitrum Sepolia. Use <code>chain:address</code> only for chain-specific or non-EVM destinations (Solana, Sui, Aptos, Starknet).</p>
+    </> : <p className="field-hint">Cross-chain destinations require the V3 vault contract. This legacy vault can still update Stellar recipients and limits.</p>}
   </>;
 }
 
@@ -90,12 +94,15 @@ function inputFor(kind: Exclude<DialogKind, "credentials">, data: FormData, deta
   return { type: kind };
 }
 
-function OperationFields({ kind, detail, draft, resuming, passkey, v3 }: {
-  kind: Exclude<DialogKind, "credentials">; detail?: VaultDetail; draft?: Policy; resuming: boolean; passkey: boolean; v3: boolean;
+function OperationFields({ kind, detail, draft, seed, resuming, passkey, v3, destinationsEnabled, prefillName }: {
+  kind: Exclude<DialogKind, "credentials">; detail?: VaultDetail; draft?: Policy; seed?: Policy; resuming: boolean;
+  passkey: boolean; v3: boolean; destinationsEnabled: boolean; prefillName?: string;
 }) {
   if (kind === "create" || kind === "configure") return <>
     {resuming ? <p className="dialog-copy">Signing this policy reopens the vault for the agent to request payments.</p> : null}
-    <PolicyFields policy={draft} create={kind === "create"} daily={kind === "create" ? (passkey || v3) : draft?.daily !== undefined} />
+    <PolicyFields policy={kind === "create" ? seed : draft} create={kind === "create"}
+      daily={kind === "create" ? (passkey || v3) : draft?.daily !== undefined}
+      destinationsEnabled={destinationsEnabled} prefillName={kind === "create" ? prefillName : undefined} />
   </>;
   if (kind === "fund" || kind === "withdraw") return <>
     <p className="dialog-copy">{kind === "fund" ? `Transfer test USDC from your ${passkey ? "smart account" : "signed-in wallet"} to this vault.` : `Return USDC to your ${passkey ? "smart account" : "signed-in wallet"}. Vault balance is ${formatAmount(detail?.balance ?? "0")} USDC.`}</p>
@@ -108,16 +115,20 @@ function OperationFields({ kind, detail, draft, resuming, passkey, v3 }: {
   </>;
 }
 
-export function OperationDialog({ kind, detail, busy, onSubmit, onClose, passkey = false, v3 = false }: {
+export function OperationDialog({ kind, detail, busy, onSubmit, onClose, passkey = false, v3 = false, seed, prefillName }: {
   kind: Exclude<DialogKind, "credentials">; detail?: VaultDetail; busy: string; onSubmit: (input: OperationInput) => Promise<void>; onClose: () => void;
   passkey?: boolean;
   v3?: boolean;
+  seed?: Policy;
+  prefillName?: string;
 }) {
   const [error, setError] = useState("");
   const [draft] = useState(() => kind === "configure" ? detail?.policy : undefined);
   const status = detail?.agent.status;
   const reopening = kind === "configure" && (status === "paused" || status === "revoked");
-  const title = reopening ? (status === "revoked" ? "Reactivate with policy" : "Resume with policy") : actionLabels[kind];
+  const destinationsEnabled = kind === "create" ? v3 : (detail?.policy.bridgeEnabled ?? v3);
+  const title = reopening ? (status === "revoked" ? "Reactivate with policy" : "Resume with policy")
+    : kind === "create" && seed ? "Create CCTP-enabled vault" : actionLabels[kind];
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
@@ -130,7 +141,8 @@ export function OperationDialog({ kind, detail, busy, onSubmit, onClose, passkey
   }
   return <Modal title={title} busy={Boolean(busy)} onClose={onClose}>
     <form onSubmit={submit}>
-      <fieldset className="dialog-fields" disabled={Boolean(busy)}><OperationFields kind={kind} detail={detail} draft={draft} resuming={reopening} passkey={passkey} v3={v3} /></fieldset>
+      <fieldset className="dialog-fields" disabled={Boolean(busy)}><OperationFields kind={kind} detail={detail} draft={draft} seed={seed}
+        resuming={reopening} passkey={passkey} v3={v3} destinationsEnabled={destinationsEnabled} prefillName={prefillName} /></fieldset>
       {error ? <p className="form-error" role="alert">{error}</p> : null}
       <footer className="dialog-footer"><button type="button" className="button secondary" disabled={Boolean(busy)} onClick={onClose}>Cancel</button>
         <button type="submit" className={`button ${kind === "revoke" ? "danger-button" : "primary"}`} disabled={Boolean(busy)}>{busy || (passkey ? "Sign with passkey" : "Sign transaction")}</button>

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { ApiError, messageFrom, ownerApi, type NetworkConfig, type OwnerSession, type PreparedOperation, type SignedOperation, type VaultDetail, type VaultSummary } from "../lib/api";
+import { ApiError, messageFrom, ownerApi, type NetworkConfig, type OwnerSession, type Policy, type PreparedOperation, type SignedOperation, type VaultDetail, type VaultSummary } from "../lib/api";
 import type { OwnerAuthorizationIntent } from "../lib/owner-authorization";
 import { signOwnerTransaction } from "../lib/wallet";
 import { BridgePanel } from "./bridge-panel";
@@ -163,10 +163,13 @@ export function SignedInWorkspace({ session, config, logout, logoutBusy, alert, 
   }, [onSessionLost, session]);
   const vaults = useVaults(onUnauthorized);
   const [dialog, setDialog] = useState<DialogKind>();
+  const [createSeed, setCreateSeed] = useState<Policy>();
   const operation = useConfirmation({ config, session, onConfirmed: vaults.refresh, onUnauthorized });
   const locked = Boolean(operation.busy || operation.pending || logoutBusy);
   const close = () => setDialog(undefined);
   const passkey = Boolean(config.fullOrbit?.passkeys && session.address.startsWith("C"));
+  const openCreate = (seed?: Policy) => { setCreateSeed(seed); setDialog("create"); };
+  const openAction = (kind: DialogKind) => { if (kind === "create") openCreate(); else setDialog(kind); };
 
   async function submit(input: OperationInput) {
     if ("name" in input) return operation.submit(() => ownerApi.create(input, session.address), { type: "setup", policy: input }, completed.create, close);
@@ -181,7 +184,7 @@ export function SignedInWorkspace({ session, config, logout, logoutBusy, alert, 
   }
 
   return <WorkspaceShell address={session.address} logout={logout} logoutBusy={logoutBusy || Boolean(operation.busy)}
-    list={vaults.list} selected={vaults.vaultId} canCreate={Boolean(vaults.list?.length)} createDisabled={locked} create={() => setDialog("create")} select={vaults.select}>
+    list={vaults.list} selected={vaults.vaultId} canCreate={Boolean(vaults.list?.length)} createDisabled={locked} create={() => openCreate()} select={vaults.select}>
     {alert}
     {config.fullOrbit?.telegramBot ? <TelegramLink bot={config.fullOrbit.telegramBot} code={telegramCode} owner={session.address}
       dismiss={dismissTelegram} onUnauthorized={onUnauthorized} /> : null}
@@ -191,16 +194,19 @@ export function SignedInWorkspace({ session, config, logout, logoutBusy, alert, 
       <button className="button secondary small" type="button" disabled={Boolean(operation.busy)} onClick={operation.retry}>{operation.busy ? "Checking…" : "Check status"}</button>
     </div> : null}
     {vaults.error ? <div className="notice error" role="alert"><p>{vaults.error}</p><button className="button secondary small" type="button" onClick={() => vaults.refresh()}>Retry</button></div> : null}
-    {vaults.detail ? <VaultView detail={vaults.detail} onAction={setDialog} locked={locked} onRefresh={vaults.refreshVisible} refreshing={vaults.refreshing}
+    {vaults.detail ? <VaultView detail={vaults.detail} onAction={openAction} locked={locked} onRefresh={vaults.refreshVisible} refreshing={vaults.refreshing}
+      onReplace={vaults.detail.policy.bridgeEnabled === false ? () => openCreate(vaults.detail!.policy) : undefined}
       bridgePanel={vaults.detail.policy.daily && passkey && config.fullOrbit?.bridge ? <BridgePanel key={vaults.detail.agent.vaultId}
         vaultId={vaults.detail.agent.vaultId} balance={vaults.detail.balance} revoked={vaults.detail.agent.status === "revoked"}
         locked={locked} ownerBusy={operation.busy} onSettled={vaults.refresh}
         sign={(prepared, intent, closeDialog) => operation.submit(async () => prepared, intent, "Stellar withdrawal confirmed. Circle will relay the USDC to your destination.", closeDialog)} /> : undefined} />
-      : vaults.list?.length === 0 ? <Welcome signedIn onAction={() => setDialog("create")} disabled={locked} />
+      : vaults.list?.length === 0 ? <Welcome signedIn onAction={() => openCreate()} disabled={locked} />
       : <div className="loading-view"><h1>Agent vaults</h1>{vaults.error ? null : <p role="status">Loading {vaults.vaultId ? "vault" : "your vaults"}…</p>}</div>}
     <NetworkNotes config={config} />
     {dialog === "credentials" && vaults.detail ? <CredentialsDialog vaultId={vaults.detail.agent.vaultId} onClose={close} /> : null}
     {dialog && dialog !== "credentials" ? <OperationDialog kind={dialog} detail={vaults.detail} busy={operation.busy} onClose={close}
-      onSubmit={submit} passkey={passkey} v3={Boolean(config.fullOrbit?.v3)} /> : null}
+      onSubmit={submit} passkey={passkey} v3={Boolean(config.fullOrbit?.v3)}
+      seed={dialog === "create" ? createSeed : undefined}
+      prefillName={dialog === "create" && createSeed && vaults.detail ? `${vaults.detail.agent.name} CCTP` : undefined} /> : null}
   </WorkspaceShell>;
 }

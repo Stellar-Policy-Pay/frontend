@@ -19,7 +19,7 @@ export const challenge = "AgentPay sign-in\nNonce: authorized-test-challenge";
 export function vaultFixture(name = "Forecast researcher"): VaultDetail {
   return {
     agent: { vaultId, name, status: "active" },
-    policy: { mandate: "Buy weather data for the daily forecast.", perPayment: "5", weekly: "25", lifetime: "100", validUntil: "2099-11-30T12:00:00.000Z", recipients: [receiver], version: 1 },
+    policy: { mandate: "Buy weather data for the daily forecast.", perPayment: "5", weekly: "25", lifetime: "100", validUntil: "2099-11-30T12:00:00.000Z", recipients: [receiver], version: 1, bridgeEnabled: true },
     balance: "18.25",
     weeklySpent: "1.75",
     totalSpent: "1.75",
@@ -54,7 +54,7 @@ async function installWallet(page: Page, mainnet: boolean) {
 
 export async function startFixture(page: Page, options: {
   mainnet?: boolean; empty?: boolean; signedIn?: boolean; failFirstConfirm?: boolean; passkeyOrigin?: string;
-  telegramCode?: string; failFirstPair?: boolean; bridge?: { route: BridgeRoute; quote: BridgeTransfer };
+  telegramCode?: string; failFirstPair?: boolean; legacy?: boolean; bridge?: { route: BridgeRoute; quote: BridgeTransfer };
 } = {}) {
   await installWallet(page, Boolean(options.mainnet));
   if (options.passkeyOrigin) {
@@ -80,7 +80,7 @@ export async function startFixture(page: Page, options: {
   let failedPair = false;
   let bridge: BridgeTransfer | undefined;
   const base = vaultFixture();
-  const original: VaultDetail = options.passkeyOrigin ? {
+  const original: VaultDetail = options.legacy ? { ...base, policy: { ...base.policy, bridgeEnabled: false, destinations: [] } } : options.passkeyOrigin ? {
     ...base, policy: { ...base.policy, daily: "10" }, dailySpent: "1.75",
     payments: [...base.payments, { ...base.payments[0], id: `0x${"e5".repeat(32)}`, service: "Observations x402",
       status: "awaiting_settlement", transactionHash: undefined }],
@@ -99,7 +99,7 @@ export async function startFixture(page: Page, options: {
     const passkeys = rpId ? { ...workspaceConfig.fullOrbit!.passkeys!, rpId, walletWasmHash } : undefined;
     if (path === "/api/config") return ok({
       network: "stellar:testnet", networkPassphrase, rpcUrl: workspaceConfig.rpcUrl, usdcIssuer: receiver, usdcContract: passkeys ? usdc : vaultId,
-      ...(passkeys || options.telegramCode ? { fullOrbit: { passkeys, bridge: Boolean(options.bridge), ...(options.telegramCode ? { telegramBot: "PolicyPayDemoBot" } : {}) } } : {}),
+      fullOrbit: { ...(passkeys ? { passkeys } : {}), v3: true, bridge: Boolean(options.bridge), ...(options.telegramCode ? { telegramBot: "PolicyPayDemoBot" } : {}) },
     });
     if (path === "/api/auth/session") return signedIn ? ok(identity) : error(401, "Connect your wallet.");
     if (rpId && path === "/api/auth/passkey/options") {
@@ -235,5 +235,5 @@ function toPolicy(input: PolicyInput, version: number): VaultDetail["policy"] {
   const destinations = expandDestinationLines(input.destinations ?? []).map(({ chain, address }) => ({
     domain: chain.domain, chain: chain.slug, label: chain.label, family: chain.family, address,
   }));
-  return { ...input, ...(destinations.length ? { destinations } : { destinations: undefined }), version };
+  return { ...input, ...(destinations.length ? { destinations } : { destinations: undefined }), version, bridgeEnabled: true };
 }

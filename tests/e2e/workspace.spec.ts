@@ -184,6 +184,28 @@ test("keeps an open policy draft tied to the reviewed version and shows when the
   expect(records.filter(({ path }) => path.endsWith("/actions")).map(({ body }) => body?.expectedVersion)).toEqual([1, 2]);
 });
 
+test("guides a legacy vault owner to create a CCTP-enabled replacement", async ({ page }) => {
+  const destination = "0x5905c9Dea6Ae52AA0947D8F7F218263889eDfC4E";
+  const { records } = await startFixture(page, { signedIn: true, legacy: true });
+  await page.getByRole("tab", { name: "Policy" }).click();
+  const policy = page.getByRole("region", { name: "Spending policy" });
+  await expect(policy.getByText("Legacy vault contract", { exact: true })).toBeVisible();
+  await policy.getByRole("button", { name: "Edit policy" }).click();
+  const edit = page.getByRole("dialog", { name: "Edit spending policy" });
+  await expect(edit.getByLabel("Cross-chain destinations")).toHaveCount(0);
+  await expect(edit.getByText("Cross-chain destinations require the V3 vault contract.")).toBeVisible();
+  await edit.getByRole("button", { name: "Cancel" }).click();
+
+  await page.getByRole("button", { name: "Create CCTP-enabled vault" }).click();
+  const create = page.getByRole("dialog", { name: "Create CCTP-enabled vault" });
+  await expect(create.getByLabel("Agent name")).toHaveValue("Forecast researcher CCTP");
+  await expect(create.getByLabel("Spending mandate")).toHaveValue("Buy weather data for the daily forecast.");
+  await create.getByLabel("Cross-chain destinations").fill(destination);
+  await create.getByRole("button", { name: "Sign transaction" }).click();
+  await expect(page.getByRole("heading", { name: "Forecast researcher CCTP" })).toBeVisible();
+  expect(records.find(({ path }) => path === "/api/owner/setup")?.body?.destinations).toEqual([destination]);
+});
+
 test("recovers a signed funding request and supports withdraw, pause, resume, and revoke", async ({ page }) => {
   const { records } = await startFixture(page, { signedIn: true, failFirstConfirm: true });
   await page.getByRole("button", { name: "Fund vault" }).click();

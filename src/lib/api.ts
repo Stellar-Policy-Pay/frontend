@@ -41,6 +41,7 @@ export type Policy = Omit<PolicyInput, "destinations"> & {
   version: string | number;
   textAvailable?: boolean;
   synchronized?: boolean;
+  bridgeEnabled?: boolean;
   destinations?: PolicyDestination[];
 };
 
