@@ -1,6 +1,7 @@
 import { Copy, X } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { messageFrom, ownerApi, type Policy, type PolicyInput, type VaultAction, type VaultDetail } from "../lib/api";
+import { destinationInputLines } from "../lib/chains";
 import { amountUnits, formatAmount, localDateTime, makePolicy, positiveAmount } from "../lib/values";
 import type { DialogKind } from "./vault-view";
 
@@ -47,7 +48,7 @@ const caps = [
 
 function PolicyFields({ policy, create, daily }: { policy?: Policy; create: boolean; daily: boolean }) {
   const expires = new Date(policy?.validUntil ?? Date.now() + 30 * 86_400_000);
-  const destinations = (policy?.destinations ?? []).map((destination) => `${destination.chain}:${destination.address}`).join("\n");
+  const destinations = destinationInputLines(policy?.destinations ?? []).join("\n");
   return <>
     {create ? <label>Agent name<input name="name" maxLength={80} placeholder="e.g. Weather researcher" required /></label> : null}
     <label>Spending mandate<textarea name="mandate" defaultValue={policy?.mandate} rows={3} required placeholder="e.g. Pay for weather APIs for the daily forecast report." /></label>
@@ -58,8 +59,8 @@ function PolicyFields({ policy, create, daily }: { policy?: Policy; create: bool
     <label>Policy expiry <span className="muted">(local time)</span><input name="validUntil" type="datetime-local" step="1" defaultValue={localDateTime(expires)} required /></label>
     <label>Allowed recipients<textarea name="recipients" defaultValue={policy?.recipients.join("\n")} rows={2} required placeholder="One Stellar G… or C… address per line" maxLength={3700} aria-describedby="recipient-help" /></label>
     <p id="recipient-help" className="field-hint">Between 1 and 64 Stellar G… or C… addresses. These settle directly on Stellar.</p>
-    <label>Cross-chain destinations <span className="muted">(optional)</span><textarea name="destinations" defaultValue={destinations} rows={2} placeholder={"base-sepolia:0x…\nethereum-sepolia:0x…\nsolana-devnet:…"} maxLength={3700} aria-describedby="destination-help" /></label>
-    <p id="destination-help" className="field-hint">One <code>chain:address</code> per line. These let the agent deliver USDC to an EVM, Solana, Sui, Aptos, or Starknet wallet over Circle CCTP.</p>
+    <label>Cross-chain destinations <span className="muted">(optional)</span><textarea name="destinations" defaultValue={destinations} rows={2} placeholder={"0x… (all CCTP EVM chains)\nsolana-devnet:…"} maxLength={3700} aria-describedby="destination-help" /></label>
+    <p id="destination-help" className="field-hint">Paste one EVM <code>0x…</code> address per line to allow it on every supported CCTP EVM chain, including Arbitrum Sepolia. Use <code>chain:address</code> only for chain-specific or non-EVM destinations (Solana, Sui, Aptos, Starknet).</p>
   </>;
 }
 

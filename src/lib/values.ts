@@ -1,5 +1,5 @@
 import type { PolicyInput } from "./api";
-import { parseDestinationLine } from "./chains";
+import { CCTP_DESTINATION_LIMIT, CCTP_EVM_CHAINS, expandDestinationLines, parseDestinationLine } from "./chains";
 
 export type PolicyFields = Omit<PolicyInput, "recipients" | "destinations"> & { recipients: string; destinations?: string };
 
@@ -76,7 +76,7 @@ export function makePolicy(fields: PolicyFields): PolicyInput {
   const recipients = [...new Set(fields.recipients.split(/[\s,]+/).filter(Boolean))];
   if (recipients.length < 1 || recipients.length > 64) throw new Error("Enter between 1 and 64 allowed recipients.");
   if (recipients.some((address) => /^0x[\da-f]{40}$/i.test(address))) {
-    throw new Error("EVM addresses cannot be policy recipients. Add a chain:address entry under Cross-chain destinations to pay another chain.");
+    throw new Error("EVM addresses cannot be policy recipients. Add the 0x… address under Cross-chain destinations to pay another chain.");
   }
   if (recipients.some((address) => !stellarAddress.test(address))) {
     throw new Error("Enter a valid Stellar G… or C… address for each Stellar recipient. Use Cross-chain destinations for other chains.");
@@ -84,6 +84,10 @@ export function makePolicy(fields: PolicyFields): PolicyInput {
   const destinations = [...new Set((fields.destinations ?? "").split(/[\n\r,]+/).map((line) => line.trim()).filter(Boolean))];
   if (destinations.length > 64) throw new Error("Enter at most 64 cross-chain destinations.");
   const parsedDestinations = destinations.map(parseDestinationLine);
+  const expandedCount = expandDestinationLines(parsedDestinations).length;
+  if (expandedCount > CCTP_DESTINATION_LIMIT) {
+    throw new Error(`This expands to ${expandedCount} CCTP destinations; the vault supports at most ${CCTP_DESTINATION_LIMIT}. One EVM address covers all ${CCTP_EVM_CHAINS.length} EVM CCTP chains.`);
+  }
   return { mandate, perPayment, ...(daily === undefined ? {} : { daily }), weekly, lifetime, validUntil: expiry.toISOString(), recipients,
     ...(parsedDestinations.length ? { destinations: parsedDestinations } : {}) };
 }

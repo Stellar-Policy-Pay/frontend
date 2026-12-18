@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { amountUnits, dateLabel, formatAmount, localDateTime, makePolicy, shorten } from "../src/lib/values";
-import { CCTP_CHAINS, parseDestinationLine, resolveChain, validDestinationAddress } from "../src/lib/chains";
+import { CCTP_CHAINS, CCTP_EVM_CHAINS, destinationInputLines, destinationSummaries, expandDestinationLines, parseDestinationLine, resolveChain, validDestinationAddress } from "../src/lib/chains";
 
 it("preserves Stellar's seven fractional digits and large amounts", () => {
   expect(amountUnits(".0000001")).toBe(1n);
@@ -67,6 +67,7 @@ it("validates CCTP destination chains and recipient formats", () => {
   expect(validDestinationAddress("evm", "0x1111111111111111111111111111111111111111")).toBe(true);
   expect(validDestinationAddress("evm", "0x1234")).toBe(false);
   expect(parseDestinationLine("base-sepolia:0x1111111111111111111111111111111111111111")).toBe("base-sepolia:0x1111111111111111111111111111111111111111");
+  expect(parseDestinationLine("0x3610a353f24a5f6c48ba8e2b86b594711f77726b")).toBe("0x3610a353f24a5f6c48ba8e2b86b594711f77726b");
   expect(() => parseDestinationLine("unknown:0x1111111111111111111111111111111111111111")).toThrow("Unknown CCTP chain");
   expect(() => parseDestinationLine("base-sepolia:not-an-address")).toThrow("valid Base Sepolia address");
 });
@@ -79,4 +80,24 @@ it("adds chain-qualified CCTP destinations to a policy", () => {
     "base-sepolia:0x1111111111111111111111111111111111111111",
     "solana-devnet:11111111111111111111111111111111",
   ]);
+});
+
+it("accepts one bare EVM address as every EVM CCTP destination", () => {
+  const evm = "0x3610a353f24a5f6c48ba8e2b86b594711f77726b";
+  const fields = { mandate: "Weather only", perPayment: "1", weekly: "10", lifetime: "100", validUntil: "2099-03-05T10:30",
+    recipients: "GBYBJXVCEQL5DYT5DNFFBUPBDE7EQLUCXZY47H75PZPK5SRYVETD73ZB", destinations: evm };
+  expect(makePolicy(fields).destinations).toEqual([evm]);
+  const expanded = expandDestinationLines([evm]);
+  expect(expanded).toHaveLength(CCTP_EVM_CHAINS.length);
+  expect(expanded).toContainEqual(expect.objectContaining({ chain: expect.objectContaining({ slug: "arbitrum-sepolia" }), address: evm }));
+  expect(() => makePolicy({ ...fields, destinations: [evm, "0x1111111111111111111111111111111111111111", "0x2222222222222222222222222222222222222222"].join("\n") }))
+    .toThrow("the vault supports at most 64");
+});
+
+it("round-trips a full EVM allowlist as one address in the editor and policy view", () => {
+  const evm = "0x3610a353f24a5f6c48ba8e2b86b594711f77726b";
+  const destinations = CCTP_EVM_CHAINS.map((chain) => ({ domain: chain.domain, chain: chain.slug, label: chain.label, family: chain.family, address: evm }));
+  expect(destinationInputLines(destinations)).toEqual([evm]);
+  expect(destinationSummaries(destinations)).toEqual([{ label: `All ${CCTP_EVM_CHAINS.length} CCTP EVM chains`, address: evm }]);
+  expect(destinationInputLines(destinations.slice(0, -1))).toHaveLength(CCTP_EVM_CHAINS.length - 1);
 });

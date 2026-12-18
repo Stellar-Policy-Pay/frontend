@@ -1,5 +1,6 @@
 import { Address, Contract, Operation, hash, xdr } from "@stellar/stellar-sdk";
 import { expect, it } from "vitest";
+import { CCTP_EVM_CHAINS } from "../src/lib/chains";
 import { validatePasskeyOperation } from "../src/lib/owner-authorization";
 
 import { addressVal, agentVault, authorizationFor, contractOwner, deployedContract, executor, fundingOperation, i128, preparedOperation, usdc, workspaceConfig } from "./fixtures/owner-transaction";
@@ -27,6 +28,10 @@ const encodedDestinations = xdr.ScVal.scvVec([xdr.ScVal.scvMap([
   new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol("domain"), val: xdr.ScVal.scvU32(6) }),
   new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol("recipient"), val: xdr.ScVal.scvBytes(destinationBytes) }),
 ])]);
+const allEvmDestinations = xdr.ScVal.scvVec(CCTP_EVM_CHAINS.map((chain) => xdr.ScVal.scvMap([
+  new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol("domain"), val: xdr.ScVal.scvU32(chain.domain) }),
+  new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol("recipient"), val: xdr.ScVal.scvBytes(destinationBytes) }),
+])));
 
 it("validates legacy and address-bound C-account authorizations for the exact USDC funding intent", () => {
   for (const upgraded of [false, true]) {
@@ -90,6 +95,23 @@ it("binds V3 vault creation and configuration to the encoded CCTP destination al
   expect(validatePasskeyOperation(configure, contractOwner, workspaceConfig, { type: "configure", vaultId: agentVault, ...v3Policy }))
     .toMatchObject({ contextRuleIds: [0] });
   expect(() => validatePasskeyOperation(configure, contractOwner, workspaceConfig, { type: "configure", vaultId: agentVault, ...policy }))
+    .toThrow("does not match");
+});
+
+it("binds a bare EVM destination to every supported EVM CCTP domain", () => {
+  const v3Policy = { ...policy, destinations: [destination] };
+  const args = [addressVal(contractOwner), addressVal(executor), addressVal(usdc), encodedPolicy,
+    addressVal("CDNG7HXAPBWICI2E3AUBP3YZWZELJLYSB6F5CC7WLDTLTHVM74SLRTHP"), allEvmDestinations];
+  const create = Operation.createCustomContract({
+    address: new Address(contractOwner), wasmHash: new Uint8Array(32).fill(3), salt: new Uint8Array(32).fill(4), constructorArgs: args,
+  });
+  expect(validatePasskeyOperation(preparedOperation(create), contractOwner, workspaceConfig, { type: "setup", policy: v3Policy }).contextRuleIds).toEqual([0]);
+  const partial = xdr.ScVal.scvVec([encodedDestinations.value![0]!]);
+  const wrong = Operation.createCustomContract({
+    address: new Address(contractOwner), wasmHash: new Uint8Array(32).fill(3), salt: new Uint8Array(32).fill(4),
+    constructorArgs: [...args.slice(0, 5), partial],
+  });
+  expect(() => validatePasskeyOperation(preparedOperation(wrong), contractOwner, workspaceConfig, { type: "setup", policy: v3Policy }))
     .toThrow("does not match");
 });
 

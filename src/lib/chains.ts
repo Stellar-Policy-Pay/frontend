@@ -2,6 +2,8 @@ export type DestinationFamily = "evm" | "solana" | "sui" | "aptos" | "starknet";
 
 export type CctpChain = { domain: number; slug: string; label: string; family: DestinationFamily };
 
+export type DestinationLike = { chain: string; address: string; label?: string; family?: string };
+
 export const CCTP_CHAINS: readonly CctpChain[] = [
   { domain: 0, slug: "ethereum-sepolia", label: "Ethereum Sepolia", family: "evm" },
   { domain: 1, slug: "avalanche-fuji", label: "Avalanche Fuji", family: "evm" },
@@ -34,6 +36,9 @@ export const CCTP_CHAINS: readonly CctpChain[] = [
   { domain: 37, slug: "x-layer-testnet", label: "X Layer Testnet", family: "evm" },
 ];
 
+export const CCTP_EVM_CHAINS = CCTP_CHAINS.filter((chain) => chain.family === "evm");
+export const CCTP_DESTINATION_LIMIT = 64;
+
 const aliases: Record<string, string> = {
   ethereum: "ethereum-sepolia", sepolia: "ethereum-sepolia", avalanche: "avalanche-fuji", fuji: "avalanche-fuji",
   optimism: "op-sepolia", op: "op-sepolia", arbitrum: "arbitrum-sepolia", solana: "solana-devnet", base: "base-sepolia",
@@ -60,18 +65,66 @@ const addressPatterns: Record<DestinationFamily, RegExp> = {
   starknet: /^0x[0-9a-fA-F]{1,64}$/,
 };
 
+const evmAddressPattern = addressPatterns.evm;
+
+export function isBareEvmAddress(value: string) {
+  return evmAddressPattern.test(value.trim());
+}
+
 export function validDestinationAddress(family: DestinationFamily, address: string) {
   return addressPatterns[family].test(address.trim());
 }
 
 export function parseDestinationLine(line: string) {
-  const separator = line.indexOf(":");
-  if (separator <= 0 || separator === line.length - 1)
-    throw new Error("Write each cross-chain destination as chain:address, for example base-sepolia:0x…");
-  const chain = resolveChain(line.slice(0, separator));
-  if (!chain) throw new Error(`Unknown CCTP chain "${line.slice(0, separator).trim()}". Choose a supported chain slug such as base-sepolia or ethereum-sepolia.`);
-  const address = line.slice(separator + 1).trim();
+  const trimmed = line.trim();
+  if (isBareEvmAddress(trimmed)) return trimmed;
+  const separator = trimmed.indexOf(":");
+  if (separator <= 0 || separator === trimmed.length - 1)
+    throw new Error("Write each cross-chain destination as a bare 0x… EVM address or chain:address, for example base-sepolia:0x…");
+  const chain = resolveChain(trimmed.slice(0, separator));
+  if (!chain) throw new Error(`Unknown CCTP chain "${trimmed.slice(0, separator).trim()}". Choose a supported chain slug such as base-sepolia or ethereum-sepolia.`);
+  const address = trimmed.slice(separator + 1).trim();
   if (!validDestinationAddress(chain.family, address))
     throw new Error(`Enter a valid ${chain.label} address after ${chain.slug}:.`);
   return `${chain.slug}:${address}`;
+}
+
+export function expandDestinationLines(lines: readonly string[]) {
+  const expanded: Array<{ chain: CctpChain; address: string }> = [];
+  for (const line of lines) {
+    const normalized = parseDestinationLine(line);
+    if (!normalized.includes(":")) {
+      for (const chain of CCTP_EVM_CHAINS) expanded.push({ chain, address: normalized });
+      continue;
+    }
+    const separator = normalized.indexOf(":");
+    const chain = resolveChain(normalized.slice(0, separator))!;
+    expanded.push({ chain, address: normalized.slice(separator + 1) });
+  }
+  return expanded;
+}
+
+export function destinationInputLines(destinations: readonly DestinationLike[]) {
+  const evmSlugs = new Set(CCTP_EVM_CHAINS.map((chain) => chain.slug));
+  const evm = destinations.filter((destination) => evmSlugs.has(destination.chain));
+  const other = destinations.filter((destination) => !evmSlugs.has(destination.chain));
+  const covered = new Set(evm.map((destination) => destination.chain));
+  const addresses = new Set(evm.map((destination) => destination.address.toLowerCase()));
+  if (covered.size === CCTP_EVM_CHAINS.length && addresses.size === 1 && evm[0]) {
+    return [evm[0].address, ...other.map((destination) => `${destination.chain}:${destination.address}`)];
+  }
+  return destinations.map((destination) => `${destination.chain}:${destination.address}`);
+}
+
+export function destinationSummaries(destinations: readonly DestinationLike[]) {
+  const lines = destinationInputLines(destinations);
+  if (lines.length && isBareEvmAddress(lines[0]!)) {
+    const evmSlugs = new Set(CCTP_EVM_CHAINS.map((chain) => chain.slug));
+    return [
+      { label: `All ${CCTP_EVM_CHAINS.length} CCTP EVM chains`, address: lines[0]! },
+      ...destinations.filter((destination) => !evmSlugs.has(destination.chain))
+        .map((destination) => ({ label: destination.label ?? destination.chain, address: destination.address })),
+    ];
+  }
+  return destinations.map((destination) => ({ label: destination.label ?? destination.chain, address: destination.address }));
 }

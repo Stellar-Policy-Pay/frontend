@@ -1,6 +1,7 @@
 import { ArrowDownToLine, ArrowUpFromLine, ArrowUpRight, BarChart3, History, KeyRound, LockKeyhole, Pause, PencilLine, RefreshCw, ShieldCheck, Wallet } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import type { Payment, Policy, VaultDetail } from "../lib/api";
+import { destinationSummaries } from "../lib/chains";
 import { amountUnits, dateLabel, formatAmount, formatUnits, shorten } from "../lib/values";
 import { PaymentBadge, paymentStatusLabels, Payments } from "./payments";
 import { VaultBadge } from "./workspace-view";
@@ -83,6 +84,7 @@ function Usage({ label, spent, limit }: { label: string; spent: string; limit: s
 
 function PolicyMeta({ policy }: { policy: Policy }) {
   const destinations = policy.destinations ?? [];
+  const summaries = destinationSummaries(destinations);
   return <>
     <dl className="policy-facts">
       <div><dt>Per payment</dt><dd>{formatAmount(policy.perPayment)} USDC</dd></div>
@@ -91,8 +93,8 @@ function PolicyMeta({ policy }: { policy: Policy }) {
     <details className="recipient-list"><summary>Allowed recipients <span>{policy.recipients.length}</span></summary>
       <ul>{policy.recipients.map((recipient) => <li key={recipient}><code>{recipient}</code></li>)}</ul>
     </details>
-    <details className="recipient-list"><summary>Cross-chain destinations <span>{destinations.length}</span></summary>
-      {destinations.length ? <ul>{destinations.map((destination) => <li key={`${destination.chain}:${destination.address}`}><strong>{destination.label}</strong> <code>{destination.address}</code></li>)}</ul>
+    <details className="recipient-list"><summary>Cross-chain destinations <span>{summaries.length}</span></summary>
+      {summaries.length ? <ul>{summaries.map((destination) => <li key={`${destination.label}:${destination.address}`}><strong>{destination.label}</strong> <code>{destination.address}</code></li>)}</ul>
         : <p className="muted">No cross-chain destinations configured. Add one when editing the policy so the agent can deliver USDC on another CCTP chain.</p>}
     </details>
   </>;

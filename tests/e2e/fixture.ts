@@ -2,7 +2,7 @@ import { createPublicKey } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { xdr } from "@stellar/stellar-sdk";
 import type { OwnerSession, PolicyInput, VaultDetail, VaultSummary } from "../../src/lib/api";
-import { resolveChain } from "../../src/lib/chains";
+import { expandDestinationLines } from "../../src/lib/chains";
 import type { BridgeRoute, BridgeTransfer } from "../../src/lib/bridge";
 import { contractOwner, fundingOperation, preparedOperation, smartAccountLedger, usdc, walletWasmHash, workspaceConfig } from "../fixtures/owner-transaction";
 
@@ -232,10 +232,8 @@ function applyAction(vault: VaultDetail, body: Record<string, unknown>) {
 }
 
 function toPolicy(input: PolicyInput, version: number): VaultDetail["policy"] {
-  const destinations = (input.destinations ?? []).map((entry) => {
-    const separator = entry.indexOf(":");
-    const chain = resolveChain(entry.slice(0, separator))!;
-    return { domain: chain.domain, chain: chain.slug, label: chain.label, family: chain.family, address: entry.slice(separator + 1) };
-  });
+  const destinations = expandDestinationLines(input.destinations ?? []).map(({ chain, address }) => ({
+    domain: chain.domain, chain: chain.slug, label: chain.label, family: chain.family, address,
+  }));
   return { ...input, ...(destinations.length ? { destinations } : { destinations: undefined }), version };
 }

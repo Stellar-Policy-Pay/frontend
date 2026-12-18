@@ -1,6 +1,6 @@
 import { Address, StrKey, Transaction, hash, nativeToScVal, xdr } from "@stellar/stellar-sdk";
 import type { NetworkConfig, PolicyInput, PreparedOperation, VaultAction } from "./api";
-import { resolveChain } from "./chains";
+import { expandDestinationLines, type CctpChain } from "./chains";
 import { amountUnits } from "./values";
 
 export type BridgeAuthorization = {
@@ -53,12 +53,8 @@ function decodeBase58(value: string, size: number) {
   return bytes;
 }
 
-function destinationBytes(raw: string) {
-  const separator = raw.indexOf(":");
-  if (separator <= 0 || separator === raw.length - 1) throw new Error("Invalid destination.");
-  const chain = resolveChain(raw.slice(0, separator));
-  if (!chain || chain.domain === 27) throw new Error("Invalid destination chain.");
-  const recipient = raw.slice(separator + 1).trim();
+function destinationBytes(chain: CctpChain, recipient: string) {
+  if (chain.domain === 27) throw new Error("Invalid destination chain.");
   if (chain.family === "solana") return { domain: chain.domain, bytes: decodeBase58(recipient, 32) };
   if (chain.family === "sui" && !/^0x[\da-f]{64}$/i.test(recipient)) throw new Error("Invalid Sui destination.");
   if (chain.family === "evm" && !/^0x[\da-f]{40}$/i.test(recipient)) throw new Error("Invalid EVM destination.");
@@ -69,8 +65,8 @@ function destinationBytes(raw: string) {
 }
 
 function destinationsValue(destinations: string[] = []) {
-  return xdr.ScVal.scvVec(destinations.map((raw) => {
-    const { domain, bytes } = destinationBytes(raw);
+  return xdr.ScVal.scvVec(expandDestinationLines(destinations).map(({ chain, address }) => {
+    const { domain, bytes } = destinationBytes(chain, address);
     return xdr.ScVal.scvMap([
       new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol("domain"), val: xdr.ScVal.scvU32(domain) }),
       new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol("recipient"), val: xdr.ScVal.scvBytes(bytes) }),
